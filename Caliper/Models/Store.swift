@@ -44,6 +44,24 @@ final class Store: ObservableObject {
         if state.log[k]?.isEmpty == true { state.log[k] = nil }
         save()
     }
+    // Re-log a previously logged food as a fresh entry (drop the old photo blob).
+    func quickAdd(_ template: FoodEntry, on date: Date) {
+        var e = template
+        e.id = UUID()
+        e.photoData = nil
+        addFood(e, on: date)
+    }
+    // Copy every entry from the most recent logged day into `date`. Returns how many were copied.
+    @discardableResult
+    func copyPreviousDay(to date: Date) -> Int {
+        let k = key(date)
+        guard let prev = Engine.previousLoggedDay(state, before: k),
+              let entries = state.log[prev], !entries.isEmpty else { return 0 }
+        let copies = entries.map { src -> FoodEntry in var e = src; e.id = UUID(); return e }
+        state.log[k, default: []].append(contentsOf: copies)
+        save()
+        return copies.count
+    }
     func logWeight(kg: Double, bf: Double?) {
         let k = Clock.today()
         state.weights.removeAll { $0.date == k }

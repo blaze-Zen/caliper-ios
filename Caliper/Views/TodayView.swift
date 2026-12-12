@@ -8,6 +8,7 @@ struct TodayView: View {
 
     private var s: AppState { store.state }
     private var dayKey: String { Clock.key(store.viewDate) }
+    private var streak: Int { Engine.loggingStreak(s) }
 
     var body: some View {
         NavigationStack {
@@ -45,10 +46,16 @@ struct TodayView: View {
         HStack {
             Button { store.viewDate = Clock.addDays(store.viewDate, -1) } label: { Image(systemName: "chevron.left") }
             Spacer()
-            VStack {
+            VStack(spacing: 2) {
                 Text(Calendar.current.isDateInToday(store.viewDate) ? "Today" : store.viewDate.formatted(.dateTime.weekday(.wide)))
                     .font(.system(size: 17, weight: .bold, design: .rounded))
                 Text(store.viewDate.formatted(.dateTime.month().day())).font(.caption).foregroundStyle(Color.calFaint)
+                if streak >= 2 {
+                    HStack(spacing: 3) {
+                        Image(systemName: "flame.fill").font(.system(size: 10))
+                        Text("\(streak)-day streak").font(.system(size: 11, weight: .bold))
+                    }.foregroundStyle(Color.calAccent)
+                }
             }
             Spacer()
             Button { store.viewDate = Clock.addDays(store.viewDate, 1) } label: { Image(systemName: "chevron.right") }
@@ -123,9 +130,18 @@ struct TodayView: View {
         return VStack(alignment: .leading, spacing: 0) {
             SectionHeader(title: "Food log").padding(.bottom, 8)
             if entries.isEmpty {
-                Text("Nothing logged yet.\nAdd food or tap Suggest.").multilineTextAlignment(.center)
-                    .font(.system(size: 14)).foregroundStyle(Color.calFaint)
-                    .frame(maxWidth: .infinity).padding(.vertical, 22)
+                VStack(spacing: 14) {
+                    Text("Nothing logged yet.\nAdd food or tap Suggest.").multilineTextAlignment(.center)
+                        .font(.system(size: 14)).foregroundStyle(Color.calFaint)
+                    if Engine.previousLoggedDay(s, before: dayKey) != nil {
+                        Button { store.copyPreviousDay(to: store.viewDate) } label: {
+                            Label("Copy my last logged day", systemImage: "doc.on.doc")
+                                .font(.system(size: 14, weight: .bold)).foregroundStyle(Color.calInk)
+                                .padding(.horizontal, 16).padding(.vertical, 10)
+                                .overlay(RoundedRectangle(cornerRadius: 11).stroke(Color.calLine))
+                        }
+                    }
+                }.frame(maxWidth: .infinity).padding(.vertical, 22)
             } else {
                 ForEach(entries) { e in
                     Button { editEntry = e } label: {

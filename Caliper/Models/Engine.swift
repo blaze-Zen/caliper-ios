@@ -159,4 +159,52 @@ enum Engine {
         let dow = Calendar.current.component(.weekday, from: date) - 1
         return Seed.program.first { $0.dow == dow }
     }
+
+    // MARK: recents, frequents & streak
+    // Most-recently-logged distinct foods (newest day first), de-duplicated by name.
+    static func recentFoods(_ s: AppState, limit: Int = 12) -> [FoodEntry] {
+        var seen = Set<String>()
+        var out: [FoodEntry] = []
+        for k in s.log.keys.sorted(by: >) {
+            let entries = s.log[k] ?? []
+            for e in entries.reversed() {
+                let name = e.name.lowercased()
+                if seen.contains(name) { continue }
+                seen.insert(name)
+                out.append(e)
+                if out.count >= limit { return out }
+            }
+        }
+        return out
+    }
+
+    // Foods logged on 2+ days, ordered by how often they appear.
+    static func frequentFoods(_ s: AppState, limit: Int = 12) -> [FoodEntry] {
+        var counts: [String: Int] = [:]
+        var sample: [String: FoodEntry] = [:]
+        for (_, entries) in s.log {
+            for e in entries {
+                let name = e.name.lowercased()
+                counts[name, default: 0] += 1
+                if sample[name] == nil { sample[name] = e }
+            }
+        }
+        let frequent = counts.filter { $0.value >= 2 }.sorted { $0.value > $1.value }
+        return frequent.prefix(limit).compactMap { sample[$0.key] }
+    }
+
+    // Most recent logged day strictly before the given day key, if any.
+    static func previousLoggedDay(_ s: AppState, before day: String) -> String? {
+        s.log.keys.filter { $0 < day && !(s.log[$0]?.isEmpty ?? true) }.max()
+    }
+
+    // Consecutive days with at least one entry, ending today (an empty today keeps a streak alive).
+    static func loggingStreak(_ s: AppState, upto: Date = Date()) -> Int {
+        func logged(_ d: Date) -> Bool { !(s.log[Clock.key(d)]?.isEmpty ?? true) }
+        var day = upto
+        if !logged(day) { day = Clock.addDays(day, -1) }   // today not logged yet — don't zero the streak
+        var streak = 0
+        while logged(day) { streak += 1; day = Clock.addDays(day, -1) }
+        return streak
+    }
 }

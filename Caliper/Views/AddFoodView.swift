@@ -45,6 +45,18 @@ struct AddFoodView: View {
                         }
                     } header: { Text("Database") }
 
+                    if query.isEmpty && !recents.isEmpty {
+                        Section {
+                            ForEach(recents) { quickRow($0) }
+                        } header: { Text("Recent — tap to log again") }
+                    }
+
+                    if query.isEmpty && !frequents.isEmpty {
+                        Section {
+                            ForEach(frequents) { quickRow($0) }
+                        } header: { Text("Frequent") }
+                    }
+
                     Section {
                         Button { showScanner = true } label: { Label("Scan barcode", systemImage: "barcode.viewfinder") }
                         PhotosPicker(selection: $photoItem, matching: .images) {
@@ -92,6 +104,25 @@ struct AddFoodView: View {
 
     private func num(_ b: Binding<String>) -> some View {
         TextField("0", text: b).keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(width: 90)
+    }
+
+    private var recents: [FoodEntry] { Engine.recentFoods(s, limit: 8) }
+    private var frequents: [FoodEntry] {
+        let recentNames = Set(recents.map { $0.name.lowercased() })
+        return Engine.frequentFoods(s, limit: 10).filter { !recentNames.contains($0.name.lowercased()) }.prefix(6).map { $0 }
+    }
+    private func quickRow(_ e: FoodEntry) -> some View {
+        Button { store.quickAdd(e, on: date); dismiss() } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(e.name).foregroundStyle(Color.calInk).lineLimit(1)
+                    Text("\(Int(e.kcal)) kcal · \(Int(e.p))P \(Int(e.c))C \(Int(e.f))F")
+                        .font(.caption).foregroundStyle(Color.calFaint)
+                }
+                Spacer()
+                Image(systemName: "arrow.counterclockwise.circle.fill").foregroundStyle(Color.calAccent)
+            }
+        }
     }
 
     private var matches: [FoodDef] {
