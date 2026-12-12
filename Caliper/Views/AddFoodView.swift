@@ -1,0 +1,224 @@
+import SwiftUI
+import PhotosUI
+
+struct AddFoodView: View {
+    @EnvironmentObject var store: Store
+    @Environment(\.dismiss) private var dismiss
+    let date: Date
+    var editing: FoodEntry? = nil
+
+    @State private var query = ""
+    @State private var name = ""
+    @State private var kcal = "", p = "", c = "", f = "", fiber = ""
+    @State private var amount = "1"
+    @State private var baseVals: [String: Double]? = nil
+    @State private var unit = "ea"
+    @State private var photoData: Data? = nil
+    @State private var photoItem: PhotosPickerItem? = nil
+    @State private var showScanner = false
+    @State private var aiBusy = false
+    @State private var aiError: String? = nil
+
+    private var s: AppState { store.state }
+    private var isEdit: Bool { editing != nil }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if !isEdit {
+                    Section {
+                        TextField("Search foods…", text: $query)
+                        ForEach(matches, id: \.id) { fd in
+                            Button { fill(fd) } label: {
+                                HStack {
+                                    VStack(alignment: .leading) {
+                                        Text(fd.n).foregroundStyle(Color.calInk)
+                                        Text(servingDesc(fd)).font(.caption).foregroundStyle(Color.calFaint)
+                                    }
+                                    Spacer(); Image(systemName: "plus.circle.fill").foregroundStyle(Color.calAccent)
+                                }
+                            }
+                        }
+                    } header: { Text("Database") }
+
+                    Section {
+                        Button { showScanner = true } label: { Label("Scan barcode", systemImage: "barcode.viewfinder") }
+                        PhotosPicker(selection: $photoItem, matching: .images) {
+                            Label(aiBusy ? "Analyzing photo…" : "Photo → macros (AI)", systemImage: "camera.fill")
+                        }.disabled(aiBusy)
+                        if let aiError { Text(aiError).font(.caption).foregroundStyle(Color.calOver) }
+                    } header: { Text("Capture") }
+                }
+
+                if let photoData, let ui = UIImage(data: photoData) {
+                    Section { Image(uiImage: ui).resizable().scaledToFit().frame(maxHeight: 160).clipShape(RoundedRectangle(cornerRadius: 10)) }
+                }
+
+                Section {
+                    TextField("Name", text: $name)
+                    HStack { Text("Calories"); Spacer(); num($kcal) }
+                    HStack { Text(unit == "ea" ? "Servings" : "Grams"); Spacer(); num($amount).onChange(of: amount) { _ in applyAmount() } }
+                } header: { Text("Entry") }
+
+                Section {
+                    HStack { Text("Protein"); Spacer(); num($p); Text("g").foregroundStyle(Color.calFaint) }
+                    HStack { Text("Carbs"); Spacer(); num($c); Text("g").foregroundStyle(Color.calFaint) }
+                    HStack { Text("Fat"); Spacer(); num($f); Text("g").foregroundStyle(Color.calFaint) }
+                    HStack { Text("Fiber"); Spacer(); num($fiber); Text("g").foregroundStyle(Color.calFaint) }
+                } header: { Text("Macros") }
+
+                if isEdit {
+                    Section { Button(role: .destructive) { store.deleteFood(editing!.id, on: date); dismiss() } label: { Text("Delete entry") } }
+                }
+            }
+            .scrollContentBackground(.hidden).background(Color.calBG)
+            .navigationTitle(isEdit ? "Edit entry" : "Add food")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button(isEdit ? "Save" : "Add") { submit() }.bold() }
+            }
+            .onAppear(perform: loadEditing)
+            .onChange(of: photoItem) { _ in Task { await handlePhoto() } }
+            .fullScreenCover(isPresented: $showScanner) {
+                BarcodeScannerScreen { code in showScanner = false; Task { await lookupBarcode(code) } } onCancel: { showScanner = false }
+            }
+        }
+    }
+
+    private func num(_ b: Binding<String>) -> some View {
+        TextField("0", text: b).keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(width: 90)
+    }
+
+    private var matches: [FoodDef] {
+        let all = s.customFoods + Seed.foods
+        let q = query.lowercased().trimmingCharacters(in: .whitespaces)
+        return (q.isEmpty ? all : all.filter { $0.n.lowercased().contains(q) }).prefix(25).map { $0 }
+    }
+    private func servingDesc(_ fd: FoodDef) -> String {
+        let scale = fd.unit == "ea" ? 1 : (fd.grams == 0 ? 1 : fd.grams / 100)
+        return "\(Int((fd.vals["kcal"] ?? 0) * scale)) kcal · per \(fd.unit == "ea" ? "item" : "\(Int(fd.grams))g")"
+    }
+
+    private func fill(_ fd: FoodDef) {
+        baseVals = fd.vals; unit = fd.unit; name = fd.n
+        amount = unit == "ea" ? "1" : String(Int(fd.grams == 0 ? 100 : fd.grams))
+        applyAmount()
+    }
+    private func applyAmount() {
+        guard let b = baseVals, let q = Double(amount) else { return }
+        let scale = unit == "ea" ? q : q / 100
+        kcal = String(Int((b["kcal"] ?? 0) * scale)); p = fmt((b["p"] ?? 0) * scale); c = fmt((b["c"] ?? 0) * scale)
+        f = fmt((b["f"] ?? 0) * scale); fiber = fmt((b["fiber"] ?? 0) * scale)
+    }
+    private func fmt(_ d: Double) -> String { String(format: "%.1f", d) }
+
+    private func loadEditing() {
+        guard let e = editing else { return }
+        name = e.name; kcal = String(Int(e.kcal)); p = fmt(e.p); c = fmt(e.c); f = fmt(e.f)
+        fiber = fmt(e.micros["fiber"] ?? 0); photoData = e.photoData
+    }
+
+    private func submit() {
+        var micros: [String: Double] = [:]
+        if let b = baseVals, let q = Double(amount) {
+            let scale = unit == "ea" ? q : q / 100
+            for k in Nutrient.microKeys { micros[k] = (b[k] ?? 0) * scale }
+        } else if let e = editing { micros = e.micros }
+        micros["fiber"] = Double(fiber) ?? 0
+        let entry = FoodEntry(id: editing?.id ?? UUID(),
+            name: name.isEmpty ? "Food" : name,
+            kcal: Double(kcal) ?? 0, p: Double(p) ?? 0, c: Double(c) ?? 0, f: Double(f) ?? 0,
+            micros: micros, qtyLabel: baseVals != nil ? (unit == "ea" ? "\(amount)×" : "\(amount)g") : "",
+            photoData: photoData)
+        if isEdit { store.updateFood(entry, on: date) } else { store.addFood(entry, on: date) }
+        dismiss()
+    }
+
+    // MARK: barcode
+    private func lookupBarcode(_ code: String) async {
+        if let fid = s.barcodes[code], let fd = (s.customFoods + Seed.foods).first(where: { $0.id == fid }) {
+            fill(fd); return
+        }
+        if let fd = await OpenFoodFacts.lookup(code) {
+            store.state.customFoods.insert(fd, at: 0)
+            store.state.barcodes[code] = fd.id; store.save()
+            fill(fd)
+        } else { aiError = "Barcode \(code) not found in Open Food Facts. Enter it manually; it'll be saved for next time." }
+    }
+
+    // MARK: AI photo
+    private func handlePhoto() async {
+        guard let item = photoItem, let data = try? await item.loadTransferable(type: Data.self),
+              let ui = UIImage(data: data) else { return }
+        photoData = ui.jpegData(compressionQuality: 0.7).flatMap { shrink($0) }
+        aiError = nil; aiBusy = true
+        defer { aiBusy = false }
+        do {
+            let r = try await FoodPhotoAI.estimate(image: ui)
+            name = r.name; kcal = String(Int(r.kcal)); p = fmt(r.p); c = fmt(r.c); f = fmt(r.f); fiber = fmt(r.fiber)
+            baseVals = nil
+        } catch FoodPhotoAI.AIError.noKey {
+            aiError = "Add a vision API key in Settings to enable photo recognition. Photo attached — enter macros manually."
+        } catch { aiError = "Couldn't analyze the photo. Enter macros manually. (\(error.localizedDescription))" }
+    }
+    private func shrink(_ data: Data) -> Data? {
+        guard let img = UIImage(data: data) else { return data }
+        let maxDim: CGFloat = 420, scale = min(1, maxDim / max(img.size.width, img.size.height))
+        let size = CGSize(width: img.size.width * scale, height: img.size.height * scale)
+        let r = UIGraphicsImageRenderer(size: size)
+        return r.jpegData(withCompressionQuality: 0.7) { _ in img.draw(in: CGRect(origin: .zero, size: size)) }
+    }
+}
+
+struct RecommendView: View {
+    @EnvironmentObject var store: Store
+    @Environment(\.dismiss) private var dismiss
+    let date: Date
+    var body: some View {
+        let s = store.state, key = Clock.key(date)
+        let t = Engine.dayTotals(s, key), mt = Engine.macroTargets(s)
+        let remK = mt.kcal - t.kcal, remP = mt.protein - t.p
+        let needProtein = remP > remK * 0.3 / 4
+        let recs = Seed.foods.compactMap { fd -> (FoodDef, Int, Int, Double)? in
+            let scale = fd.unit == "ea" ? 1 : (fd.grams == 0 ? 1 : fd.grams / 100)
+            let kcal = (fd.vals["kcal"] ?? 0) * scale, prot = (fd.vals["p"] ?? 0) * scale
+            if kcal < 20 || kcal > remK * 1.1 { return nil }
+            let score = (needProtein ? prot / max(60, kcal) * 100 : 1 - abs(kcal - remK * 0.4) / max(1, remK)) + prot / max(1, kcal) * (needProtein ? 30 : 8)
+            return (fd, Int(kcal), Int(prot), score)
+        }.sorted { $0.3 > $1.3 }.prefix(6)
+
+        return NavigationStack {
+            List {
+                if remK < 60 {
+                    Text("You're basically at your calorie target for the day. Nice.").foregroundStyle(Color.calMuted)
+                } else {
+                    Section {
+                        Text("You have \(Int(remK)) kcal and \(Int(max(0, remP))) g protein left. \(needProtein ? "Protein-dense picks:" : "Options that fit:")")
+                            .font(.footnote).foregroundStyle(Color.calMuted)
+                    }
+                    ForEach(Array(recs), id: \.0.id) { fd, kcal, prot, _ in
+                        HStack {
+                            VStack(alignment: .leading) {
+                                Text(fd.n)
+                                Text("\(fd.unit == "ea" ? "1 serving" : "\(Int(fd.grams))g") · \(kcal) kcal · \(prot)P").font(.caption).foregroundStyle(Color.calFaint)
+                            }
+                            Spacer()
+                            Button("Add") { add(fd) }.buttonStyle(.borderedProminent).tint(.calAccent)
+                        }
+                    }
+                }
+            }
+            .scrollContentBackground(.hidden).background(Color.calBG)
+            .navigationTitle("Suggested foods").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+    }
+    private func add(_ fd: FoodDef) {
+        let scale = fd.unit == "ea" ? 1.0 : (fd.grams == 0 ? 1 : fd.grams / 100)
+        var micros: [String: Double] = [:]; for k in Nutrient.microKeys { micros[k] = (fd.vals[k] ?? 0) * scale }
+        store.addFood(FoodEntry(name: fd.n, kcal: ((fd.vals["kcal"] ?? 0) * scale).rounded(),
+            p: (fd.vals["p"] ?? 0) * scale, c: (fd.vals["c"] ?? 0) * scale, f: (fd.vals["f"] ?? 0) * scale,
+            micros: micros, qtyLabel: fd.unit == "ea" ? "" : "\(Int(fd.grams))g"), on: date)
+    }
+}

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDisplayName</key><string>Caliper</string>
+  <key>CFBundleShortVersionString</key><string>1.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>UILaunchScreen</key><dict/>
+  <key>UISupportedInterfaceOrientations</key>
+  <array><string>UIInterfaceOrientationPortrait</string></array>
+  <key>NSCameraUsageDescription</key>
+  <string>Caliper uses the camera to scan food barcodes and photograph meals for nutrition estimates.</string>
+  <key>NSPhotoLibraryUsageDescription</key>
+  <string>Caliper reads a meal photo you choose to estimate its macros.</string>
+  <key>NSHealthShareUsageDescription</key>
+  <string>Caliper reads your body weight and workouts to track trends and energy expenditure.</string>
+  <key>NSHealthUpdateUsageDescription</key>
+  <string>Caliper writes the body weight you log back to Health.</string>
+  <!-- Fill in with your vision API key, or leave blank and set it in-app. The food-photo
+       feature is disabled until a key is present. See README.md. -->
+  <key>AIVisionAPIKey</key><string></string>
+  <!-- Optional: pin a current vision-capable model id. Defaults to claude-sonnet-4-5. -->
+  <key>AIVisionModel</key><string></string>
+</dict>
+</plist>
