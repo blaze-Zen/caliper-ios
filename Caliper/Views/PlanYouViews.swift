@@ -130,6 +130,12 @@ struct YouView: View {
 struct TargetsEditor: View {
     @EnvironmentObject var store: Store; @Environment(\.dismiss) var dismiss
     @State private var kcal = ""; @State private var p = ""; @State private var c = ""; @State private var f = ""
+    private var ratioTotal: Int {
+        let pv = Double(p) ?? 0
+        let cv = Double(c) ?? 0
+        let fv = Double(f) ?? 0
+        return Int(pv + cv + fv)
+    }
     var body: some View {
         let s = store.state
         Form {
@@ -138,7 +144,7 @@ struct TargetsEditor: View {
                 HStack { Text("Protein"); Spacer(); TextField("", text: $p).keyboardType(.numberPad).multilineTextAlignment(.trailing) }
                 HStack { Text("Carbs"); Spacer(); TextField("", text: $c).keyboardType(.numberPad).multilineTextAlignment(.trailing) }
                 HStack { Text("Fat"); Spacer(); TextField("", text: $f).keyboardType(.numberPad).multilineTextAlignment(.trailing) }
-                Text("Total \(Int((Double(p) ?? 0) + (Double(c) ?? 0) + (Double(f) ?? 0)))% — should be 100%.").font(.caption).foregroundStyle(Color.calMuted)
+                Text("Total \(ratioTotal)% — should be 100%.").font(.caption).foregroundStyle(Color.calMuted)
             }
         }
         .scrollContentBackground(.hidden).background(Color.calBG).navigationTitle("Energy & macros")

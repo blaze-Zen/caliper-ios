@@ -179,36 +179,64 @@ struct RecommendView: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) private var dismiss
     let date: Date
-    var body: some View {
-        let s = store.state, key = Clock.key(date)
-        let t = Engine.dayTotals(s, key), mt = Engine.macroTargets(s)
-        let remK = mt.kcal - t.kcal, remP = mt.protein - t.p
-        let needProtein = remP > remK * 0.3 / 4
-        let recs = Seed.foods.compactMap { fd -> (FoodDef, Int, Int, Double)? in
-            let scale = fd.unit == "ea" ? 1 : (fd.grams == 0 ? 1 : fd.grams / 100)
-            let kcal = (fd.vals["kcal"] ?? 0) * scale, prot = (fd.vals["p"] ?? 0) * scale
-            if kcal < 20 || kcal > remK * 1.1 { return nil }
-            let score = (needProtein ? prot / max(60, kcal) * 100 : 1 - abs(kcal - remK * 0.4) / max(1, remK)) + prot / max(1, kcal) * (needProtein ? 30 : 8)
-            return (fd, Int(kcal), Int(prot), score)
-        }.sorted { $0.3 > $1.3 }.prefix(6)
+    struct Rec: Identifiable {
+        let food: FoodDef, kcal: Int, prot: Int
+        var id: String { food.id }
+        var subtitle: String {
+            let serving = food.unit == "ea" ? "1 serving" : "\(Int(food.grams))g"
+            return "\(serving) · \(kcal) kcal · \(prot)P"
+        }
+    }
 
+    private func scale(_ fd: FoodDef) -> Double {
+        if fd.unit == "ea" { return 1 }
+        return fd.grams == 0 ? 1 : fd.grams / 100
+    }
+
+    private func recommendations(remK: Double, needProtein: Bool) -> [Rec] {
+        var scored: [(rec: Rec, score: Double)] = []
+        for fd in Seed.foods {
+            let sc = scale(fd)
+            let kcal = (fd.vals["kcal"] ?? 0) * sc
+            let prot = (fd.vals["p"] ?? 0) * sc
+            if kcal < 20 || kcal > remK * 1.1 { continue }
+            var score: Double = prot / max(1, kcal) * (needProtein ? 30 : 8)
+            if needProtein {
+                score += prot / max(60, kcal) * 100
+            } else {
+                score += 1 - abs(kcal - remK * 0.4) / max(1, remK)
+            }
+            scored.append((Rec(food: fd, kcal: Int(kcal), prot: Int(prot)), score))
+        }
+        scored.sort { $0.score > $1.score }
+        return scored.prefix(6).map { $0.rec }
+    }
+
+    var body: some View {
+        let s = store.state
+        let key = Clock.key(date)
+        let t = Engine.dayTotals(s, key)
+        let mt = Engine.macroTargets(s)
+        let remK = mt.kcal - t.kcal
+        let remP = mt.protein - t.p
+        let needProtein = remP > remK * 0.3 / 4
+        let recs = recommendations(remK: remK, needProtein: needProtein)
+        let picks = needProtein ? "Protein-dense picks:" : "Options that fit:"
+        let header = "You have \(Int(remK)) kcal and \(Int(max(0, remP))) g protein left. " + picks
         return NavigationStack {
             List {
                 if remK < 60 {
                     Text("You're basically at your calorie target for the day. Nice.").foregroundStyle(Color.calMuted)
                 } else {
-                    Section {
-                        Text("You have \(Int(remK)) kcal and \(Int(max(0, remP))) g protein left. \(needProtein ? "Protein-dense picks:" : "Options that fit:")")
-                            .font(.footnote).foregroundStyle(Color.calMuted)
-                    }
-                    ForEach(Array(recs), id: \.0.id) { fd, kcal, prot, _ in
+                    Section { Text(header).font(.footnote).foregroundStyle(Color.calMuted) }
+                    ForEach(recs) { rec in
                         HStack {
                             VStack(alignment: .leading) {
-                                Text(fd.n)
-                                Text("\(fd.unit == "ea" ? "1 serving" : "\(Int(fd.grams))g") · \(kcal) kcal · \(prot)P").font(.caption).foregroundStyle(Color.calFaint)
+                                Text(rec.food.n)
+                                Text(rec.subtitle).font(.caption).foregroundStyle(Color.calFaint)
                             }
                             Spacer()
-                            Button("Add") { add(fd) }.buttonStyle(.borderedProminent).tint(.calAccent)
+                            Button("Add") { add(rec.food) }.buttonStyle(.borderedProminent).tint(.calAccent)
                         }
                     }
                 }
