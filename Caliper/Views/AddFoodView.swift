@@ -9,7 +9,11 @@ struct AddFoodView: View {
 
     @State private var query = ""
     @State private var name = ""
-    @State private var kcal = "", p = "", c = "", f = "", fiber = ""
+    @State private var kcal = ""
+    @State private var p = ""
+    @State private var c = ""
+    @State private var f = ""
+    @State private var fiber = ""
     @State private var amount = "1"
     @State private var baseVals: [String: Double]? = nil
     @State private var unit = "ea"
