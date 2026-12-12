@@ -29,6 +29,7 @@ jobs:
       - name: Build for iOS Simulator (unsigned)
         run: |
           set -o pipefail
+          # -quiet keeps the log short: only warnings and errors are printed.
           xcodebuild \
             -project Caliper.xcodeproj \
             -scheme Caliper \
@@ -36,4 +37,11 @@ jobs:
             -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
-            clean build
+            -quiet clean build 2>&1 | tee build.log
+
+      - name: Show compiler errors
+        if: failure()
+        run: |
+          echo "::group::Swift errors"
+          grep -nE "error:|: error|cannot find|no such module|BUILD FAILED" build.log || echo "(no explicit error lines found — see full log above)"
+          echo "::endgroup::"

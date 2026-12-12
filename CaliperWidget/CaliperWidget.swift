@@ -78,7 +78,7 @@ struct CaliperWidget: Widget {
     let kind = "CaliperWidget"
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: Provider()) { entry in
-            CaliperWidgetView(entry: entry).containerBackground(.fill, for: .widget)
+            CaliperWidgetView(entry: entry).containerBackground(Color(hex: 0x0A0908), for: .widget)
         }
         .configurationDisplayName("Caliper")
         .description("Calories left today and your next exercise.")
