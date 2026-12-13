@@ -1,0 +1,536 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		06C8D5239CAE5E638127E901 /* Networking.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F9C1F6900ADFEAF4A767231 /* Networking.swift */; };
+		12093C5C669E0DC29C63A168 /* BarcodeScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28A9D7EF85204EB6F865D8DD /* BarcodeScanner.swift */; };
+		2455A6FABDEBBF4B79ED90AF /* AddFoodView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AE213E9A4D665EA64C7FB33 /* AddFoodView.swift */; };
+		46AFD2F92271DC104A0F92DB /* TrainView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EC0B5D34F78033397E7AC87 /* TrainView.swift */; };
+		4B865501F0429A058627EF24 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BBE5F973BDCCADF256A2412F /* Assets.xcassets */; };
+		51DCF6E50AAC7F1A76722293 /* WidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6946113EB089524E2BB5CDAA /* WidgetSnapshot.swift */; };
+		6F57D033553DD521408EC96D /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = 752A3B0A6F25CD8B01F7632E /* Store.swift */; };
+		846204958DDCB4A2EC4C6CA9 /* CaliperApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38A32553C0B6D2B08E1C89F0 /* CaliperApp.swift */; };
+		88E44ECC22839FBFA4E69479 /* SeedData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67AB0DFC86917BE6A427B45F /* SeedData.swift */; };
+		9F08CE0E5FF7ED073F0DFC9C /* CaliperWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A73A9E5315A6BFF8CDE2C72 /* CaliperWidget.swift */; };
+		A9974BA9F0937680169ECE63 /* WidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6946113EB089524E2BB5CDAA /* WidgetSnapshot.swift */; };
+		B18305559E26804522B517D3 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE7693A6E77FF329AD7ED076 /* Theme.swift */; };
+		D4F582559C256A239C211B94 /* Engine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C46F5C05F7D5C2BAD07DDEB /* Engine.swift */; };
+		DBA25C7757A5F0A53446257C /* HealthKitService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5203A717CECFF5D25ECDDF8D /* HealthKitService.swift */; };
+		DC2C97AA7C69954805BDF630 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3557D7D9E49397C8B8317C31 /* Models.swift */; };
+		E1E90C09E2B290A02FAA06C8 /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A1054C673F556BB2E855061 /* Components.swift */; };
+		F1313C51E39DA38A96EBF3F9 /* TrendsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E04487D53156C93467B73248 /* TrendsView.swift */; };
+		F61D015B013817AB3FE43B64 /* CaliperWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 786247E3DB993AEC4B27EA67 /* CaliperWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		F80F6C359A817D67C6FE1819 /* PlanYouViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 575A53207747435C881AF810 /* PlanYouViews.swift */; };
+		FD56370C8E868735B8A30B08 /* TodayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CC5059718EF856AE88BA187 /* TodayView.swift */; };
+		FDCA5E5537C41356F9CF297F /* RestTimer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A930C913E604008711A7CD77 /* RestTimer.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		BF055C3B25DC3E9D400B2CC4 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 44E2FA550622EA6BB901C385 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 608772A095B400A7296449EE;
+			remoteInfo = CaliperWidgetExtension;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		FF05BBB88C97CDD829167EA4 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				F61D015B013817AB3FE43B64 /* CaliperWidgetExtension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		03A12D12E0AD46FC9CAD9A3F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		0AE213E9A4D665EA64C7FB33 /* AddFoodView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddFoodView.swift; sourceTree = "<group>"; };
+		1DCD6DCE5B04D9F54BEECCBB /* Caliper.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Caliper.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		28A9D7EF85204EB6F865D8DD /* BarcodeScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BarcodeScanner.swift; sourceTree = "<group>"; };
+		3557D7D9E49397C8B8317C31 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		38A32553C0B6D2B08E1C89F0 /* CaliperApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaliperApp.swift; sourceTree = "<group>"; };
+		4A1054C673F556BB2E855061 /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
+		4C46F5C05F7D5C2BAD07DDEB /* Engine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Engine.swift; sourceTree = "<group>"; };
+		4F9C1F6900ADFEAF4A767231 /* Networking.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Networking.swift; sourceTree = "<group>"; };
+		5203A717CECFF5D25ECDDF8D /* HealthKitService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthKitService.swift; sourceTree = "<group>"; };
+		575A53207747435C881AF810 /* PlanYouViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanYouViews.swift; sourceTree = "<group>"; };
+		67914AD61DBAA7374D7D2579 /* CaliperWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = CaliperWidget.entitlements; sourceTree = "<group>"; };
+		67AB0DFC86917BE6A427B45F /* SeedData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeedData.swift; sourceTree = "<group>"; };
+		6946113EB089524E2BB5CDAA /* WidgetSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSnapshot.swift; sourceTree = "<group>"; };
+		6A73A9E5315A6BFF8CDE2C72 /* CaliperWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaliperWidget.swift; sourceTree = "<group>"; };
+		6CC5059718EF856AE88BA187 /* TodayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayView.swift; sourceTree = "<group>"; };
+		6EC0B5D34F78033397E7AC87 /* TrainView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainView.swift; sourceTree = "<group>"; };
+		752A3B0A6F25CD8B01F7632E /* Store.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Store.swift; sourceTree = "<group>"; };
+		786247E3DB993AEC4B27EA67 /* CaliperWidgetExtension.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = CaliperWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		80A7F873AA740B4378B2AA37 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		A930C913E604008711A7CD77 /* RestTimer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RestTimer.swift; sourceTree = "<group>"; };
+		BBE5F973BDCCADF256A2412F /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		DE7693A6E77FF329AD7ED076 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		E04487D53156C93467B73248 /* TrendsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrendsView.swift; sourceTree = "<group>"; };
+		F89D1F3CE77F34F038F336B9 /* Caliper.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Caliper.entitlements; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		024CDE9D9AF91B3C6EC7EECA /* CaliperWidget */ = {
+			isa = PBXGroup;
+			children = (
+				67914AD61DBAA7374D7D2579 /* CaliperWidget.entitlements */,
+				6A73A9E5315A6BFF8CDE2C72 /* CaliperWidget.swift */,
+				80A7F873AA740B4378B2AA37 /* Info.plist */,
+			);
+			path = CaliperWidget;
+			sourceTree = "<group>";
+		};
+		0B8AE3B14F697154214318F6 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				1DCD6DCE5B04D9F54BEECCBB /* Caliper.app */,
+				786247E3DB993AEC4B27EA67 /* CaliperWidgetExtension.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		4BA2B73CDECF9F23ED58940B = {
+			isa = PBXGroup;
+			children = (
+				77EA4246B5370FEA4CB5DFA4 /* Caliper */,
+				024CDE9D9AF91B3C6EC7EECA /* CaliperWidget */,
+				CE9ED47415F1A0D915AE887F /* Shared */,
+				0B8AE3B14F697154214318F6 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		649D53D9850E496BAC7E9960 /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				4C46F5C05F7D5C2BAD07DDEB /* Engine.swift */,
+				3557D7D9E49397C8B8317C31 /* Models.swift */,
+				67AB0DFC86917BE6A427B45F /* SeedData.swift */,
+				752A3B0A6F25CD8B01F7632E /* Store.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		77EA4246B5370FEA4CB5DFA4 /* Caliper */ = {
+			isa = PBXGroup;
+			children = (
+				BBE5F973BDCCADF256A2412F /* Assets.xcassets */,
+				F89D1F3CE77F34F038F336B9 /* Caliper.entitlements */,
+				38A32553C0B6D2B08E1C89F0 /* CaliperApp.swift */,
+				03A12D12E0AD46FC9CAD9A3F /* Info.plist */,
+				649D53D9850E496BAC7E9960 /* Models */,
+				F4ECF4E057295EAE39DDA3D2 /* Services */,
+				DE1D5AE0707448FCCD012BDE /* Views */,
+			);
+			path = Caliper;
+			sourceTree = "<group>";
+		};
+		CE9ED47415F1A0D915AE887F /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				6946113EB089524E2BB5CDAA /* WidgetSnapshot.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		DE1D5AE0707448FCCD012BDE /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				0AE213E9A4D665EA64C7FB33 /* AddFoodView.swift */,
+				4A1054C673F556BB2E855061 /* Components.swift */,
+				575A53207747435C881AF810 /* PlanYouViews.swift */,
+				DE7693A6E77FF329AD7ED076 /* Theme.swift */,
+				6CC5059718EF856AE88BA187 /* TodayView.swift */,
+				6EC0B5D34F78033397E7AC87 /* TrainView.swift */,
+				E04487D53156C93467B73248 /* TrendsView.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		F4ECF4E057295EAE39DDA3D2 /* Services */ = {
+			isa = PBXGroup;
+			children = (
+				28A9D7EF85204EB6F865D8DD /* BarcodeScanner.swift */,
+				5203A717CECFF5D25ECDDF8D /* HealthKitService.swift */,
+				4F9C1F6900ADFEAF4A767231 /* Networking.swift */,
+				A930C913E604008711A7CD77 /* RestTimer.swift */,
+			);
+			path = Services;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		608772A095B400A7296449EE /* CaliperWidgetExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A8A9BD634CBC050DDBFF91AA /* Build configuration list for PBXNativeTarget "CaliperWidgetExtension" */;
+			buildPhases = (
+				248B7C9F2F56C9C85E67DC68 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = CaliperWidgetExtension;
+			packageProductDependencies = (
+			);
+			productName = CaliperWidgetExtension;
+			productReference = 786247E3DB993AEC4B27EA67 /* CaliperWidgetExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		87208FBCAA65C10B955C9BA3 /* Caliper */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4F2724DBFF3E6B11F25622BE /* Build configuration list for PBXNativeTarget "Caliper" */;
+			buildPhases = (
+				3D41A99938E391FFC276E279 /* Sources */,
+				2F5D87D3C15D86B6F0EB15DF /* Resources */,
+				FF05BBB88C97CDD829167EA4 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				8F955FDBC5E27BCA62197ABB /* PBXTargetDependency */,
+			);
+			name = Caliper;
+			packageProductDependencies = (
+			);
+			productName = Caliper;
+			productReference = 1DCD6DCE5B04D9F54BEECCBB /* Caliper.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		44E2FA550622EA6BB901C385 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					608772A095B400A7296449EE = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
+					87208FBCAA65C10B955C9BA3 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 944664015DD1E23BE01FF656 /* Build configuration list for PBXProject "Caliper" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 4BA2B73CDECF9F23ED58940B;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 0B8AE3B14F697154214318F6 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				87208FBCAA65C10B955C9BA3 /* Caliper */,
+				608772A095B400A7296449EE /* CaliperWidgetExtension */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		2F5D87D3C15D86B6F0EB15DF /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4B865501F0429A058627EF24 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		248B7C9F2F56C9C85E67DC68 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9F08CE0E5FF7ED073F0DFC9C /* CaliperWidget.swift in Sources */,
+				A9974BA9F0937680169ECE63 /* WidgetSnapshot.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		3D41A99938E391FFC276E279 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				2455A6FABDEBBF4B79ED90AF /* AddFoodView.swift in Sources */,
+				12093C5C669E0DC29C63A168 /* BarcodeScanner.swift in Sources */,
+				846204958DDCB4A2EC4C6CA9 /* CaliperApp.swift in Sources */,
+				E1E90C09E2B290A02FAA06C8 /* Components.swift in Sources */,
+				D4F582559C256A239C211B94 /* Engine.swift in Sources */,
+				DBA25C7757A5F0A53446257C /* HealthKitService.swift in Sources */,
+				DC2C97AA7C69954805BDF630 /* Models.swift in Sources */,
+				06C8D5239CAE5E638127E901 /* Networking.swift in Sources */,
+				F80F6C359A817D67C6FE1819 /* PlanYouViews.swift in Sources */,
+				FDCA5E5537C41356F9CF297F /* RestTimer.swift in Sources */,
+				88E44ECC22839FBFA4E69479 /* SeedData.swift in Sources */,
+				6F57D033553DD521408EC96D /* Store.swift in Sources */,
+				B18305559E26804522B517D3 /* Theme.swift in Sources */,
+				FD56370C8E868735B8A30B08 /* TodayView.swift in Sources */,
+				46AFD2F92271DC104A0F92DB /* TrainView.swift in Sources */,
+				F1313C51E39DA38A96EBF3F9 /* TrendsView.swift in Sources */,
+				51DCF6E50AAC7F1A76722293 /* WidgetSnapshot.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		8F955FDBC5E27BCA62197ABB /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 608772A095B400A7296449EE /* CaliperWidgetExtension */;
+			targetProxy = BF055C3B25DC3E9D400B2CC4 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		10A5994A9241376FCA0A4DB4 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Caliper/Caliper.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				ENABLE_PREVIEWS = YES;
+				INFOPLIST_FILE = Caliper/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.rohit.Caliper;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		4A72D03569EF7BD659E13EC9 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = CaliperWidget/CaliperWidget.entitlements;
+				INFOPLIST_FILE = CaliperWidget/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.rohit.Caliper.widget;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		5EED20CBFBA8D1342BF32551 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = "";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.9;
+			};
+			name = Release;
+		};
+		684AADC7AAD04B67F8D78248 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.9;
+			};
+			name = Debug;
+		};
+		CE56B6200CFC5CE96C1B13F3 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = CaliperWidget/CaliperWidget.entitlements;
+				INFOPLIST_FILE = CaliperWidget/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.rohit.Caliper.widget;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		F1B0593E1FA951A1258FA82B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Caliper/Caliper.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				ENABLE_PREVIEWS = YES;
+				INFOPLIST_FILE = Caliper/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.rohit.Caliper;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		4F2724DBFF3E6B11F25622BE /* Build configuration list for PBXNativeTarget "Caliper" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				10A5994A9241376FCA0A4DB4 /* Debug */,
+				F1B0593E1FA951A1258FA82B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		944664015DD1E23BE01FF656 /* Build configuration list for PBXProject "Caliper" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				684AADC7AAD04B67F8D78248 /* Debug */,
+				5EED20CBFBA8D1342BF32551 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		A8A9BD634CBC050DDBFF91AA /* Build configuration list for PBXNativeTarget "CaliperWidgetExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CE56B6200CFC5CE96C1B13F3 /* Debug */,
+				4A72D03569EF7BD659E13EC9 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 44E2FA550622EA6BB901C385 /* Project object */;
+}
