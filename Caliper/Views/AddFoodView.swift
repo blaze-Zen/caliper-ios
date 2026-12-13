@@ -22,6 +22,7 @@ struct AddFoodView: View {
     @State private var showScanner = false
     @State private var aiBusy = false
     @State private var aiError: String? = nil
+    @State private var aiNote: String? = nil
 
     private var s: AppState { store.state }
     private var isEdit: Bool { editing != nil }
@@ -67,7 +68,12 @@ struct AddFoodView: View {
                 }
 
                 if let photoData, let ui = UIImage(data: photoData) {
-                    Section { Image(uiImage: ui).resizable().scaledToFit().frame(maxHeight: 160).clipShape(RoundedRectangle(cornerRadius: 10)) }
+                    Section {
+                        Image(uiImage: ui).resizable().scaledToFit().frame(maxHeight: 160).clipShape(RoundedRectangle(cornerRadius: 10))
+                        if let aiNote {
+                            Label(aiNote, systemImage: "sparkles").font(.caption).foregroundStyle(Color.calMuted)
+                        }
+                    }
                 }
 
                 Section {
@@ -187,14 +193,17 @@ struct AddFoodView: View {
         guard let item = photoItem, let data = try? await item.loadTransferable(type: Data.self),
               let ui = UIImage(data: data) else { return }
         photoData = ui.jpegData(compressionQuality: 0.7).flatMap { shrink($0) }
-        aiError = nil; aiBusy = true
+        aiError = nil; aiNote = nil; aiBusy = true
         defer { aiBusy = false }
         do {
             let r = try await FoodPhotoAI.estimate(image: ui)
             name = r.name; kcal = String(Int(r.kcal)); p = fmt(r.p); c = fmt(r.c); f = fmt(r.f); fiber = fmt(r.fiber)
             baseVals = nil
+            let conf = r.confidence.isEmpty ? "" : "\(r.confidence.capitalized) confidence. "
+            let detail = r.note.isEmpty ? "Review and adjust if needed." : r.note
+            aiNote = conf + detail
         } catch FoodPhotoAI.AIError.noKey {
-            aiError = "Add a vision API key in Settings to enable photo recognition. Photo attached — enter macros manually."
+            aiError = "Add your vision API key in You → Food photo AI to enable photo recognition. Photo attached — enter macros manually."
         } catch { aiError = "Couldn't analyze the photo. Enter macros manually. (\(error.localizedDescription))" }
     }
     private func shrink(_ data: Data) -> Data? {

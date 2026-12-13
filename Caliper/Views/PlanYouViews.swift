@@ -77,6 +77,9 @@ struct YouView: View {
     @EnvironmentObject var store: Store
     @State private var showExport = false
     @State private var exportText = ""
+    @State private var showImport = false
+    @AppStorage("AIVisionAPIKey") private var aiKey = ""
+    @AppStorage("AIVisionModel") private var aiModel = ""
     private var s: AppState { store.state }
 
     var body: some View {
@@ -102,18 +105,31 @@ struct YouView: View {
                     Button("Connect Apple Health") { Task { await HealthKitService.shared.requestAuth(); await syncFromHealth() } }
                     Text("Reads your weight and workouts; writes weigh-ins back to Health.").font(.caption).foregroundStyle(Color.calFaint)
                 }
+                Section {
+                    SecureField("sk-ant-… vision API key", text: $aiKey)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    TextField("Model (optional, e.g. claude-opus-5-5)", text: $aiModel)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                } header: { Text("Food photo AI") } footer: {
+                    Text(aiKey.isEmpty
+                         ? "Paste your own Anthropic API key to turn on Photo → macros. Only the photo you pick is sent — nothing else leaves the device."
+                         : "Photo → macros is on. Leave the model blank to use the best vision model.")
+                        .font(.caption)
+                }
                 Section("Your data") {
+                    Button("Import weight data (CSV)") { showImport = true }
                     Button("Export backup") { exportText = (try? String(data: JSONEncoder().encode(s), encoding: .utf8) ?? "") ?? ""; UIPasteboard.general.string = exportText; showExport = true }
                     Button(role: .destructive) { store.resetAll() } label: { Text("Reset all data") }
                 }
                 Section {
-                    Text("Food photos use a vision API you configure. Set your key in Caliper > Settings, or in Info.plist (AIVisionAPIKey). Open Food Facts barcode lookup needs no key. All other data stays on-device.")
+                    Text("Open Food Facts barcode lookup needs no key. All data except photos you send to the AI stays on-device.")
                         .font(.caption).foregroundStyle(Color.calFaint)
                 }
             }
             .scrollContentBackground(.hidden).background(Color.calBG)
             .navigationTitle("You").navigationBarTitleDisplayMode(.inline)
             .alert("Backup copied to clipboard", isPresented: $showExport) { Button("OK") {} }
+            .sheet(isPresented: $showImport) { WeightImportView() }
         }
     }
     private func row(_ k: String, _ v: String) -> some View {
@@ -225,6 +241,45 @@ struct RestEditor: View {
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Save") {
             store.state.settings.restCompound = Int(comp) ?? 150; store.state.settings.restIso = Int(iso) ?? 90; store.save(); dismiss()
         } } }
+    }
+}
+
+struct WeightImportView: View {
+    @EnvironmentObject var store: Store; @Environment(\.dismiss) var dismiss
+    @State private var text = ""
+    @State private var unitKg = true
+    @State private var result: String? = nil
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Picker("Weight unit in file", selection: $unitKg) { Text("kg").tag(true); Text("lb").tag(false) }
+                        .pickerStyle(.segmented)
+                } footer: {
+                    Text("Paste rows like  2026-12-05,73.7  — a date (or DateTime) column, then weight. A header row is ignored, and existing dates are updated in place.").font(.caption)
+                }
+                Section("CSV") {
+                    Button { if let s = UIPasteboard.general.string { text = s } } label: {
+                        Label("Paste from clipboard", systemImage: "doc.on.clipboard")
+                    }
+                    TextEditor(text: $text).frame(minHeight: 180).font(.system(.footnote, design: .monospaced))
+                }
+                if let result { Section { Text(result).font(.footnote).foregroundStyle(Color.calMuted) } }
+            }
+            .scrollContentBackground(.hidden).background(Color.calBG)
+            .navigationTitle("Import weights").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Import") {
+                        let r = store.importWeightCSV(text, unitIsKg: unitKg)
+                        result = r.parsed == 0 ? "No valid rows found — check the format above."
+                                               : "Imported \(r.parsed) weigh-ins (\(r.added) new). Your trend and maintenance will update."
+                    }
+                    .bold().disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
     }
 }
 

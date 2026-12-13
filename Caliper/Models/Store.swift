@@ -70,6 +70,40 @@ final class Store: ObservableObject {
         if let bf { state.profile.bodyFatPct = bf }
         save()
     }
+    // Merge a list of weigh-ins (kg) by date: existing dates are updated, new dates added.
+    @discardableResult
+    func importWeights(_ rows: [(date: String, kg: Double)]) -> Int {
+        var added = 0
+        for r in rows where r.kg > 0 {
+            if let i = state.weights.firstIndex(where: { $0.date == r.date }) {
+                state.weights[i].kg = r.kg
+            } else {
+                state.weights.append(Weighin(date: r.date, kg: r.kg, bf: nil)); added += 1
+            }
+        }
+        state.weights.sort { $0.date < $1.date }
+        if let last = state.weights.last { state.profile.weightKg = last.kg }
+        save()
+        return added
+    }
+    // Parse a "DateTime,Weight[,...]" CSV (e.g. a scale-app export) and merge it in. Returns (added, parsed).
+    func importWeightCSV(_ text: String, unitIsKg: Bool) -> (added: Int, parsed: Int) {
+        var rows: [(date: String, kg: Double)] = []
+        for raw in text.split(whereSeparator: \.isNewline) {
+            let line = raw.replacingOccurrences(of: "\"", with: "").trimmingCharacters(in: .whitespaces)
+            if line.isEmpty { continue }
+            let cols = line.split(separator: ",", omittingEmptySubsequences: false).map {
+                $0.trimmingCharacters(in: .whitespaces)
+            }
+            guard cols.count >= 2 else { continue }
+            if cols[0].lowercased().contains("date") { continue }      // header row
+            let date = String(cols[0].prefix(10))
+            guard date.count == 10, date.contains("-"), let w = Double(cols[1]), w > 0 else { continue }
+            rows.append((date, unitIsKg ? w : w / Engine.LB_PER_KG))
+        }
+        let added = importWeights(rows)
+        return (added, rows.count)
+    }
     func logSet(exId: String, index: Int, weightLb: Double, reps: Int) {
         let k = key(viewDate)
         var day = state.workoutLog[k] ?? WorkoutDay(dayName: Engine.dayPlan(viewDate)?.name ?? "", entries: [:])
