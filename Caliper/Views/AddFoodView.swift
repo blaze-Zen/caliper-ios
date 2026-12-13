@@ -73,7 +73,7 @@ struct AddFoodView: View {
                 Section {
                     TextField("Name", text: $name)
                     HStack { Text("Calories"); Spacer(); num($kcal) }
-                    HStack { Text(unit == "ea" ? "Servings" : "Grams"); Spacer(); num($amount).onChange(of: amount) { _ in applyAmount() } }
+                    HStack { Text(unit == "ea" ? "Servings" : "Grams"); Spacer(); num($amount).onChange(of: amount) { applyAmount() } }
                 } header: { Text("Entry") }
 
                 Section {
@@ -95,7 +95,7 @@ struct AddFoodView: View {
                 ToolbarItem(placement: .confirmationAction) { Button(isEdit ? "Save" : "Add") { submit() }.bold() }
             }
             .onAppear(perform: loadEditing)
-            .onChange(of: photoItem) { _ in Task { await handlePhoto() } }
+            .onChange(of: photoItem) { Task { await handlePhoto() } }
             .fullScreenCover(isPresented: $showScanner) {
                 BarcodeScannerScreen { code in showScanner = false; Task { await lookupBarcode(code) } } onCancel: { showScanner = false }
             }

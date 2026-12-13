@@ -60,7 +60,7 @@ enum Engine {
 
     // MARK: adaptive maintenance
     static func weightSeries(_ s: AppState, upto: String? = nil) -> [(date: String, kg: Double, trend: Double)] {
-        var ws = s.weights.filter { upto == nil || $0.date <= upto! }.sorted { $0.date < $1.date }
+        let ws = s.weights.filter { upto == nil || $0.date <= upto! }.sorted { $0.date < $1.date }
         let a = 0.25; var e: Double? = nil
         return ws.map { w in e = (e == nil) ? w.kg : a * w.kg + (1 - a) * e!; return (w.date, w.kg, e!) }
     }
