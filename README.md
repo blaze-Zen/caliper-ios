@@ -76,9 +76,10 @@ open Caliper.xcodeproj
 
 In Xcode, select each target → **Signing & Capabilities**:
 
-- Set your **Team** (both targets). Bundle ids are `com.caliper.Caliper` and
-  `com.caliper.Caliper.widget` — change the prefix to something unique to you if Xcode
-  complains the id is taken.
+- Set your **Team** (both targets). Bundle ids are `com.rohit.Caliper` and
+  `com.rohit.Caliper.widget`. The widget id **must** be the app id followed by `.widget`
+  (Xcode errors if the embedded extension isn't prefixed with the parent app's id).
+  Change the `com.rohit` prefix to something unique to you if Xcode says the id is taken.
 - Both targets must have the **App Group** `group.com.caliper.shared` (already in the
   entitlements files — just tick it so your provisioning profile includes it). This is how
   the widget reads the app's data.
