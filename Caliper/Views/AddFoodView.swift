@@ -180,7 +180,8 @@ struct AddFoodView: View {
             name: name.isEmpty ? "Food" : name,
             kcal: Double(kcal) ?? 0, p: Double(p) ?? 0, c: Double(c) ?? 0, f: Double(f) ?? 0,
             micros: micros, qtyLabel: baseVals != nil ? (unit == "ea" ? "\(amount)×" : "\(amount)g") : "",
-            photoData: photoData, meal: meal.rawValue)
+            photoData: photoData, meal: meal.rawValue,
+            aiEstimated: (baseVals == nil && aiMicros != nil) ? true : editing?.aiEstimated)
         if isEdit { store.updateFood(entry, on: date) } else { store.addFood(entry, on: date) }
         Haptic.success()
         dismiss()

@@ -148,7 +148,14 @@ struct TodayView: View {
                     Image(uiImage: ui).resizable().scaledToFill().frame(width: 40, height: 40).clipShape(RoundedRectangle(cornerRadius: 9))
                 }
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(e.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.calInk).lineLimit(1)
+                    HStack(spacing: 6) {
+                        Text(e.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.calInk).lineLimit(1)
+                        if e.aiEstimated == true {
+                            Text("AI").font(.system(size: 9, weight: .heavy)).foregroundStyle(Color.calAccent)
+                                .padding(.horizontal, 5).padding(.vertical, 1.5)
+                                .background(Color.calAccent.opacity(0.16)).clipShape(Capsule())
+                        }
+                    }
                     Text("\(Int(e.p))P · \(Int(e.c - (e.micros["fiber"] ?? 0)))C · \(Int(e.f))F\(e.qtyLabel.isEmpty ? "" : " · \(e.qtyLabel)")")
                         .font(.system(size: 12)).foregroundStyle(Color.calFaint)
                 }
@@ -210,6 +217,14 @@ struct TodayView: View {
                         MicroRow(label: m.label, value: t.micros[m.k] ?? 0, unit: m.unit,
                                  target: s.microTargets[m.k], maxv: s.microTargets[m.k + "_max"] ?? m.max)
                     }
+                }
+                if Engine.dayEntries(s, dayKey).contains(where: { $0.aiEstimated == true }) {
+                    HStack(spacing: 5) {
+                        Image(systemName: "sparkles").font(.system(size: 10))
+                        Text("Some values are AI-estimated from photos and are approximate.")
+                    }
+                    .font(.system(size: 11)).foregroundStyle(Color.calFaint)
+                    .padding(.top, 2)
                 }
             }
         }.calCard()

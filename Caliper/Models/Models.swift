@@ -57,6 +57,7 @@ struct FoodEntry: Codable, Identifiable, Hashable {
     var qtyLabel: String = ""
     var photoData: Data? = nil          // downscaled JPEG
     var meal: String? = nil             // Meal.rawValue — optional for backward-compatible decode
+    var aiEstimated: Bool? = nil        // true when macros/micros came from the photo AI
 }
 
 struct Weighin: Codable, Hashable { var date: String; var kg: Double; var bf: Double? }
