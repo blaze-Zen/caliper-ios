@@ -118,6 +118,7 @@ struct YouView: View {
     @AppStorage("AIVisionGoogleModel") private var aiGoogleModel = ""
     @AppStorage("AIVisionOpenRouterKey") private var aiORKey = ""
     @AppStorage("AIVisionOpenRouterModel") private var aiORModel = ""
+    @AppStorage("FDCKey") private var fdcKey = ""
     private var s: AppState { store.state }
 
     var body: some View {
@@ -167,6 +168,15 @@ struct YouView: View {
                     }
                 } header: { Text("Food photo AI") } footer: {
                     Text(photoAIFooter).font(.caption)
+                }
+                Section {
+                    SecureField("USDA FoodData Central key", text: $fdcKey)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                } header: { Text("Nutrition database") } footer: {
+                    Text(fdcKey.isEmpty
+                         ? "Optional but recommended. Free key from fdc.nal.usda.gov/api-key-signup. With it, photo items are priced from USDA's verified data (the AI only estimates weights) instead of the model guessing calories."
+                         : "Photo items are grounded in USDA FoodData Central. The AI estimates each item's weight; macros and micros come from USDA.")
+                        .font(.caption)
                 }
                 Section("Your data") {
                     Button("Import weight data (CSV)") { showImport = true }

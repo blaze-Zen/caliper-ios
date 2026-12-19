@@ -26,6 +26,8 @@ struct AddFoodView: View {
     @State private var aiBusy = false
     @State private var aiError: String? = nil
     @State private var aiNote: String? = nil
+    @State private var aiItems: [ResolvedItem] = []   // photo items, editable by weight
+    @State private var aiHidden: [String] = []
 
     private var s: AppState { store.state }
     private var isEdit: Bool { editing != nil }
@@ -47,6 +49,8 @@ struct AddFoodView: View {
                         if let aiNote { Label(aiNote, systemImage: "sparkles").font(.caption).foregroundStyle(Color.calMuted) }
                     }
                 }
+
+                if !aiItems.isEmpty { detectedItemsSection }
 
                 Section("Entry") {
                     TextField("Name", text: $name)
@@ -116,6 +120,63 @@ struct AddFoodView: View {
         TextField("0", text: b).keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(width: 90)
     }
 
+    // MARK: detected items (editable weights → macros recompute from USDA / AI basis)
+    @ViewBuilder private var detectedItemsSection: some View {
+        Section {
+            ForEach(aiItems.indices, id: \.self) { i in
+                HStack {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(aiItems[i].name).foregroundStyle(Color.calInk).lineLimit(1)
+                        Text(aiItems[i].source == "USDA" ? "USDA FoodData Central" : "model estimate")
+                            .font(.caption2).foregroundStyle(aiItems[i].source == "USDA" ? Color.calGood : Color.calFaint)
+                    }
+                    Spacer()
+                    TextField("0", text: gramsBinding(i)).keyboardType(.numberPad)
+                        .multilineTextAlignment(.trailing).frame(width: 56)
+                    Text("g").foregroundStyle(Color.calFaint)
+                }
+            }
+            if !aiHidden.isEmpty {
+                Label("Assumed: " + aiHidden.joined(separator: ", "), systemImage: "drop.fill")
+                    .font(.caption).foregroundStyle(Color.calMuted)
+            }
+        } header: { Text("Detected items — edit weights") }
+        footer: { Text(aiItems.contains { $0.source == "USDA" }
+                       ? "Weights are the AI's estimate; macros and micros come from USDA. Tap a weight to correct it."
+                       : "Add a USDA FoodData Central key in You → Nutrition database to price these from verified data.")
+                    .font(.caption) }
+    }
+    private func gramsBinding(_ i: Int) -> Binding<String> {
+        Binding(get: { aiItems.indices.contains(i) ? String(Int(aiItems[i].grams)) : "" },
+                set: { if aiItems.indices.contains(i) { aiItems[i].grams = Double($0) ?? 0; applyItemTotals() } })
+    }
+    private func applyItemTotals() {
+        var t: [String: Double] = [:]
+        for it in aiItems {
+            let scale = it.grams / 100
+            for (k, v) in it.per100 { t[k, default: 0] += v * scale }
+        }
+        kcal = String(Int((t["kcal"] ?? 0).rounded()))
+        p = fmt(t["p"] ?? 0); c = fmt(t["c"] ?? 0); f = fmt(t["f"] ?? 0); fiber = fmt(t["fiber"] ?? 0)
+        var m: [String: Double] = [:]
+        for k in Nutrient.microKeys { m[k] = t[k] ?? 0 }
+        aiMicros = m
+    }
+    private func resolveItems(_ items: [FoodPhotoAI.Item]) async -> [ResolvedItem] {
+        var out: [ResolvedItem] = []
+        for it in items {
+            let g = max(it.grams, 1)
+            if FDC.hasKey, let per100 = await FDC.lookup(it.food) {
+                out.append(ResolvedItem(name: it.food, grams: g, per100: per100, source: "USDA"))
+            } else {
+                let s = 100.0 / g   // derive a per-100g basis from the model's own per-item macros
+                out.append(ResolvedItem(name: it.food, grams: g,
+                    per100: ["kcal": it.kcal * s, "p": it.p * s, "c": it.c * s, "f": it.f * s], source: "AI"))
+            }
+        }
+        return out
+    }
+
     private var recents: [FoodEntry] { Engine.recentFoods(s, limit: 8) }
     private var frequents: [FoodEntry] {
         let recentNames = Set(recents.map { $0.name.lowercased() })
@@ -146,7 +207,7 @@ struct AddFoodView: View {
     }
 
     private func fill(_ fd: FoodDef) {
-        baseVals = fd.vals; aiMicros = nil; unit = fd.unit; name = fd.n
+        baseVals = fd.vals; aiMicros = nil; aiItems = []; aiHidden = []; unit = fd.unit; name = fd.n
         amount = unit == "ea" ? "1" : String(Int(fd.grams == 0 ? 100 : fd.grams))
         applyAmount()
     }
@@ -208,11 +269,23 @@ struct AddFoodView: View {
         defer { aiBusy = false }
         do {
             let r = try await FoodPhotoAI.estimate(image: ui)
-            name = r.name; kcal = String(Int(r.kcal)); p = fmt(r.p); c = fmt(r.c); f = fmt(r.f); fiber = fmt(r.fiber)
-            baseVals = nil; aiMicros = r.micros
-            let conf = r.confidence.isEmpty ? "" : "\(r.confidence.capitalized) confidence. "
-            let detail = r.note.isEmpty ? "Review and adjust if needed." : r.note
-            aiNote = conf + detail
+            name = r.name; baseVals = nil; aiHidden = r.hidden
+            let items = await resolveItems(r.items)
+            if items.isEmpty {
+                aiItems = []
+                kcal = String(Int(r.kcal)); p = fmt(r.p); c = fmt(r.c); f = fmt(r.f); fiber = fmt(r.fiber)
+                aiMicros = r.micros
+            } else {
+                aiItems = items
+                applyItemTotals()   // sets kcal/macros/fiber/micros from the resolved items
+            }
+            let grounded = items.contains { $0.source == "USDA" }
+            if grounded {
+                aiNote = "Weights estimated by AI; macros priced from USDA. Edit any weight below."
+            } else {
+                let conf = r.confidence.isEmpty ? "" : "\(r.confidence.capitalized) confidence. "
+                aiNote = conf + (r.note.isEmpty ? "Review and adjust if needed." : r.note)
+            }
         } catch FoodPhotoAI.AIError.noKey {
             aiError = "Add your vision API key in You → Food photo AI to enable photo recognition. Photo attached — enter macros manually."
         } catch { aiError = "Couldn't analyze the photo. Enter macros manually. (\(error.localizedDescription))" }

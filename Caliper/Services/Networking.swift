@@ -33,6 +33,56 @@ enum OpenFoodFacts {
     }
 }
 
+// MARK: - USDA FoodData Central — authoritative per-100g nutrition by food name
+// Free API key from fdc.nal.usda.gov/api-key-signup (DEMO_KEY works but is heavily rate-limited).
+// Used to price AI-identified items from a verified database instead of trusting the model's macro math.
+enum FDC {
+    static var hasKey: Bool { !(UserDefaults.standard.string(forKey: "FDCKey") ?? "").isEmpty }
+    static var apiKey: String {
+        let k = UserDefaults.standard.string(forKey: "FDCKey") ?? ""
+        return k.isEmpty ? "DEMO_KEY" : k
+    }
+    // FDC nutrientNumber → the app's internal nutrient keys. Values are per 100 g.
+    private static let map: [String: String] = [
+        "208": "kcal", "203": "p", "205": "c", "204": "f", "291": "fiber", "269": "sugar", "606": "satfat",
+        "307": "sodium", "306": "potas", "301": "calcium", "303": "iron", "304": "mag",
+        "401": "vitc", "328": "vitd", "320": "vita", "418": "b12"
+    ]
+    /// Best-match per-100g nutrients for a food name, in the app's keys, or nil if nothing usable.
+    static func lookup(_ name: String) async -> [String: Double]? {
+        guard var comp = URLComponents(string: "https://api.nal.usda.gov/fdc/v1/foods/search") else { return nil }
+        comp.queryItems = [
+            .init(name: "query", value: name),
+            .init(name: "pageSize", value: "1"),
+            .init(name: "dataType", value: "Foundation,SR Legacy,Survey (FNDDS)"),
+            .init(name: "api_key", value: apiKey)
+        ]
+        guard let url = comp.url,
+              let (data, resp) = try? await URLSession.shared.data(from: url),
+              (resp as? HTTPURLResponse)?.statusCode == 200,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let foods = json["foods"] as? [[String: Any]],
+              let nutr = foods.first?["foodNutrients"] as? [[String: Any]] else { return nil }
+        var out: [String: Double] = [:]
+        for n in nutr {
+            let num = (n["nutrientNumber"] as? String) ?? "\(n["nutrientNumber"] ?? "")"
+            guard let key = map[num] else { continue }
+            out[key] = (n["value"] as? Double) ?? Double("\(n["value"] ?? "")") ?? 0
+        }
+        return out["kcal"] == nil && out["p"] == nil ? nil : out
+    }
+}
+
+// One food the photo AI found, resolved to a per-100g basis so its weight can be edited and
+// totals recomputed. `per100` comes from USDA when available, else is derived from the AI's own estimate.
+struct ResolvedItem: Identifiable, Hashable {
+    var id = UUID()
+    var name: String
+    var grams: Double
+    var per100: [String: Double]
+    var source: String   // "USDA" or "AI"
+}
+
 // MARK: - AI photo → macros + micros
 // Sends the meal photo to a vision model (Anthropic Claude by default, or Google Gemini/Gemma) and
 // parses a per-item + total estimate of calories, macros, fiber and the full micronutrient profile.
@@ -50,11 +100,12 @@ enum FoodPhotoAI {
             }
         }
     }
-    struct Item { var food: String; var qty: String; var kcal: Double; var p: Double; var c: Double; var f: Double }
+    struct Item { var food: String; var grams: Double; var kcal: Double; var p: Double; var c: Double; var f: Double }
     struct Result {
         var name: String
         var kcal: Double; var p: Double; var c: Double; var f: Double; var fiber: Double
         var micros: [String: Double]  // keyed to the app's micro ids (sugar, sodium, iron, …)
+        var hidden: [String]          // assumed hidden ingredients (oils, sauces)
         var confidence: String        // high | medium | low
         var note: String              // portion/prep assumptions
         var items: [Item]
@@ -95,14 +146,15 @@ enum FoodPhotoAI {
     """
 
     private static let jsonPrompt = """
-    Estimate the nutrition of the food in this photo for the full portion shown.
+    Identify the food in this photo and estimate the weight of each distinct item for the full portion shown.
     Respond with ONLY minified JSON — no prose, no markdown, no code fences — exactly this shape:
-    {"name":"short dish or meal name","items":[{"food":"item","qty":"approx portion e.g. 1 cup / 150 g / 2 pieces","kcal":0,"protein_g":0,"carbs_g":0,"fat_g":0}],"kcal":0,"protein_g":0,"carbs_g":0,"fat_g":0,"fiber_g":0,"micros":{"sugar_g":0,"satfat_g":0,"sodium_mg":0,"potassium_mg":0,"calcium_mg":0,"iron_mg":0,"magnesium_mg":0,"vitc_mg":0,"vitd_mcg":0,"vita_mcg":0,"b12_mcg":0},"confidence":"high","assumptions":"one short sentence on portion/prep assumptions"}
-    Rules: numbers only (no units inside numbers). Energy in kcal; protein/carbs/fat/fiber/sugar/satfat in grams; \
-    sodium/potassium/calcium/iron/magnesium/vitc in milligrams; vitd/vita/b12 in micrograms. The top-level \
-    kcal/protein_g/carbs_g/fat_g MUST equal the sum of the items. Fill every micros field with your best estimate \
-    (0 only if truly none). confidence is "high", "medium", or "low" based on how clearly you can judge the portion. \
-    Always return your best single estimate even if unsure.
+    {"name":"short dish or meal name","items":[{"food":"specific food name, e.g. grilled chicken breast","grams":0,"kcal":0,"protein_g":0,"carbs_g":0,"fat_g":0}],"kcal":0,"protein_g":0,"carbs_g":0,"fat_g":0,"fiber_g":0,"micros":{"sugar_g":0,"satfat_g":0,"sodium_mg":0,"potassium_mg":0,"calcium_mg":0,"iron_mg":0,"magnesium_mg":0,"vitc_mg":0,"vitd_mcg":0,"vita_mcg":0,"b12_mcg":0},"hidden_ingredients":["e.g. 1 tbsp cooking oil"],"confidence":"high","assumptions":"one short sentence on portion/prep assumptions"}
+    Rules: numbers only (no units inside numbers). "grams" is each item's cooked edible weight — judge it from plate/bowl \
+    size, utensils, and standard servings; this is the most important field, so be realistic. Give each item a specific, \
+    searchable food name. Energy in kcal; protein/carbs/fat/fiber/sugar/satfat in grams; sodium/potassium/calcium/iron/magnesium/vitc \
+    in milligrams; vitd/vita/b12 in micrograms. Top-level kcal/protein_g/carbs_g/fat_g MUST equal the sum of the items. \
+    List any likely-but-unseen ingredients (cooking oil, butter, sauce) in hidden_ingredients and include them in the totals. \
+    confidence is "high", "medium", or "low". Always return your best single estimate even if unsure.
     """
 
     static func estimate(image: UIImage) async throws -> Result {
@@ -235,9 +287,10 @@ enum FoodPhotoAI {
         else { throw AIError.badResponse }
 
         let items: [Item] = (obj["items"] as? [[String: Any]] ?? []).map {
-            Item(food: ($0["food"] as? String) ?? "Item", qty: ($0["qty"] as? String) ?? "",
+            Item(food: ($0["food"] as? String) ?? "Item", grams: d($0, "grams"),
                  kcal: d($0, "kcal"), p: d($0, "protein_g"), c: d($0, "carbs_g"), f: d($0, "fat_g"))
         }
+        let hidden = (obj["hidden_ingredients"] as? [String])?.filter { !$0.isEmpty } ?? []
         let fiber = d(obj, "fiber_g")
         let m = obj["micros"] as? [String: Any] ?? [:]
         let micros: [String: Double] = [
@@ -250,7 +303,7 @@ enum FoodPhotoAI {
         return Result(
             name: (obj["name"] as? String) ?? "Meal",
             kcal: d(obj, "kcal"), p: d(obj, "protein_g"), c: d(obj, "carbs_g"), f: d(obj, "fat_g"),
-            fiber: fiber, micros: micros,
+            fiber: fiber, micros: micros, hidden: hidden,
             confidence: (obj["confidence"] as? String) ?? "",
             note: (obj["assumptions"] as? String) ?? "",
             items: items)
