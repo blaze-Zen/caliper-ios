@@ -410,7 +410,7 @@ struct ExercisePickerView: View {
     }
 }
 
-struct IntId: Identifiable { let value: Int; var id: Int { value } }
+struct IntId: Identifiable { let value: Int; var id: Int { value }; init(_ v: Int) { value = v } }
 
 // MARK: - First-run onboarding
 struct OnboardingView: View {
