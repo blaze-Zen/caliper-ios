@@ -45,3 +45,5 @@ jobs:
           echo "::group::Swift errors"
           grep -nE "error:|: error|cannot find|no such module|BUILD FAILED" build.log || echo "(no explicit error lines found — see full log above)"
           echo "::endgroup::"
+          # Surface the first errors as GitHub annotations (readable via the API without admin rights).
+          grep -nE "error:" build.log | head -15 | while IFS= read -r line; do echo "::error::$line"; done || true
