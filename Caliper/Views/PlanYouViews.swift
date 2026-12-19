@@ -19,7 +19,7 @@ struct PlanView: View {
                         Divider().background(Color.calLine).padding(.vertical, 8)
                         Button { showProgram = true } label: {
                             HStack { Text("Training program").font(.system(size: 15, weight: .semibold)); Spacer()
-                                Text("5-Day Split").foregroundStyle(Color.calMuted); Image(systemName: "chevron.right").foregroundStyle(Color.calFaint) }
+                                Text(programLabel).foregroundStyle(Color.calMuted); Image(systemName: "chevron.right").foregroundStyle(Color.calFaint) }
                         }.foregroundStyle(Color.calInk)
                     }.calCard()
                     Text("Caliper reads your true maintenance from how your weight trend moves against what you eat, then targets a surplus or deficit for your goal rate.")
@@ -31,6 +31,10 @@ struct PlanView: View {
         .sheet(isPresented: $showProgram) { ProgramView() }
     }
 
+    private var programLabel: String {
+        let n = Engine.program(s).filter { $0.type == "train" }.count
+        return "\(n)-day split"
+    }
     private var targetsCard: some View {
         let mt = Engine.macroTargets(s)
         return VStack(alignment: .leading, spacing: 12) {
@@ -286,27 +290,113 @@ struct WeightImportView: View {
 struct ProgramView: View {
     @Environment(\.dismiss) var dismiss
     @EnvironmentObject var store: Store
-    let dows = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+    @State private var days: [ProgramDay] = []
+    @State private var addingTo: IntId? = nil
+    @State private var confirmReset = false
+    private let dows = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+
     var body: some View {
         NavigationStack {
             List {
-                ForEach(Seed.program.filter { $0.type == "train" }, id: \.dow) { day in
-                    Section("\(dows[day.dow]) · \(day.name)") {
-                        ForEach(day.ex, id: \.exId) { pe in
-                            let rr = Engine.repRange(pe.exId)
-                            HStack { Text(Engine.exName(store.state, pe.exId)); Spacer()
-                                Text("\(pe.sets)×\(rr.0)–\(rr.1) · \(Int(pe.startLb))lb").font(.caption).foregroundStyle(Color.calFaint) }
+                ForEach(days.indices, id: \.self) { di in dayEditor(di) }
+                Section {
+                    Button(role: .destructive) { confirmReset = true } label: { Label("Reset to default split", systemImage: "arrow.counterclockwise") }
+                } footer: {
+                    Text("Train days drive your Train tab and the widget. 6–10 reps compound, 10–15 isolation, ~1 RIR. Changes save when you tap Save.").font(.caption)
+                }
+            }
+            .scrollContentBackground(.hidden).background(Color.calBG)
+            .navigationTitle("Training program").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Save") { store.saveProgram(days); Haptic.success(); dismiss() }.bold() }
+            }
+            .onAppear { if days.isEmpty { days = Engine.program(store.state).sorted { $0.dow < $1.dow } } }
+            .sheet(item: $addingTo) { item in
+                ExercisePickerView { exId in
+                    days[item.value].ex.append(ProgramExercise(exId: exId, sets: 2, startLb: 100))
+                }
+            }
+            .alert("Reset program?", isPresented: $confirmReset) {
+                Button("Cancel", role: .cancel) {}
+                Button("Reset", role: .destructive) { store.resetProgram(); dismiss() }
+            } message: { Text("This restores the built-in 5-day split. Your logged workouts are not affected.") }
+        }
+    }
+
+    @ViewBuilder private func dayEditor(_ di: Int) -> some View {
+        let day = days[di]
+        Section {
+            HStack {
+                TextField("Day name", text: $days[di].name).font(.system(size: 15, weight: .semibold))
+                Picker("", selection: $days[di].type) { Text("Train").tag("train"); Text("Rest").tag("rest") }
+                    .pickerStyle(.segmented).frame(width: 150)
+            }
+            if day.type == "train" {
+                ForEach(day.ex.indices, id: \.self) { ei in exerciseRow(di, ei) }
+                    .onDelete { idx in days[di].ex.remove(atOffsets: idx) }
+                Button { addingTo = IntId(di) } label: { Label("Add exercise", systemImage: "plus.circle.fill") }
+                    .foregroundStyle(Color.calAccent)
+                if day.ex.isEmpty { Text("No exercises yet — add a few.").font(.caption).foregroundStyle(Color.calFaint) }
+            }
+        } header: { Text(dows[day.dow]) }
+    }
+
+    @ViewBuilder private func exerciseRow(_ di: Int, _ ei: Int) -> some View {
+        let pe = days[di].ex[ei]
+        VStack(alignment: .leading, spacing: 6) {
+            Text(Engine.exName(store.state, pe.exId)).font(.system(size: 15, weight: .semibold))
+            HStack(spacing: 14) {
+                Stepper("\(pe.sets) sets", value: $days[di].ex[ei].sets, in: 1...6).font(.system(size: 13))
+                HStack(spacing: 4) {
+                    Text("Start").font(.system(size: 13)).foregroundStyle(Color.calFaint)
+                    TextField("0", value: $days[di].ex[ei].startLb, format: .number).keyboardType(.decimalPad)
+                        .frame(width: 54).multilineTextAlignment(.trailing)
+                    Text("lb").font(.system(size: 13)).foregroundStyle(Color.calFaint)
+                }
+            }
+        }.padding(.vertical, 2)
+    }
+}
+
+struct ExercisePickerView: View {
+    @Environment(\.dismiss) private var dismiss
+    let onPick: (String) -> Void
+    @State private var query = ""
+    private var groups: [(muscle: String, items: [ExerciseDef])] {
+        let filtered = query.isEmpty ? Seed.exercises
+            : Seed.exercises.filter { $0.n.lowercased().contains(query.lowercased()) || $0.muscle.lowercased().contains(query.lowercased()) }
+        let byMuscle = Dictionary(grouping: filtered) { $0.muscle }
+        return byMuscle.keys.sorted().map { (muscle: $0, items: byMuscle[$0] ?? []) }
+    }
+    var body: some View {
+        NavigationStack {
+            List {
+                Section { TextField("Search exercises…", text: $query) }
+                ForEach(groups, id: \.muscle) { g in
+                    Section(g.muscle) {
+                        ForEach(g.items) { ex in
+                            Button { onPick(ex.id); Haptic.tap(); dismiss() } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(ex.n).foregroundStyle(Color.calInk)
+                                        Text("\(ex.equipment) · \(ex.kind == "compound" ? "Compound" : "Isolation")").font(.caption).foregroundStyle(Color.calFaint)
+                                    }
+                                    Spacer(); Image(systemName: "plus.circle.fill").foregroundStyle(Color.calAccent)
+                                }
+                            }
                         }
                     }
                 }
-                Section { Text("6–10 reps compound, 10–15 isolation, 1 RIR. Hit the top of the range, then add weight next session.").font(.caption).foregroundStyle(Color.calMuted) }
             }
             .scrollContentBackground(.hidden).background(Color.calBG)
-            .navigationTitle("5-Day Split").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .navigationTitle("Add exercise").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
         }
     }
 }
+
+struct IntId: Identifiable { let value: Int; var id: Int { value } }
 
 // MARK: - First-run onboarding
 struct OnboardingView: View {

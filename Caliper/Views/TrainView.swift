@@ -16,7 +16,7 @@ struct TrainView: View {
                 ScrollView {
                     VStack(spacing: 13) {
                         dateBar
-                        if let plan = Engine.dayPlan(store.viewDate), plan.type == "train" {
+                        if let plan = Engine.dayPlan(s, store.viewDate), plan.type == "train" {
                             header(plan)
                             ForEach(plan.ex, id: \.exId) { pe in exerciseCard(pe) }
                         } else {

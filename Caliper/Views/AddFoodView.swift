@@ -223,6 +223,56 @@ struct AddFoodView: View {
     }
 }
 
+// Fast calorie/macro entry without searching — for when you just know the numbers.
+struct QuickAddView: View {
+    @EnvironmentObject var store: Store
+    @Environment(\.dismiss) private var dismiss
+    let date: Date
+    var initialMeal: Meal? = nil
+
+    @State private var name = ""
+    @State private var kcal = ""
+    @State private var p = ""
+    @State private var c = ""
+    @State private var f = ""
+    @State private var meal: Meal = .snack
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Meal") {
+                    Picker("Meal", selection: $meal) { ForEach(Meal.allCases) { Text($0.label).tag($0) } }.pickerStyle(.segmented)
+                }
+                Section("Quick add") {
+                    TextField("Label (optional)", text: $name)
+                    HStack { Text("Calories"); Spacer(); field($kcal); Text("kcal").foregroundStyle(Color.calFaint) }
+                    HStack { Text("Protein"); Spacer(); field($p); Text("g").foregroundStyle(Color.calFaint) }
+                    HStack { Text("Carbs"); Spacer(); field($c); Text("g").foregroundStyle(Color.calFaint) }
+                    HStack { Text("Fat"); Spacer(); field($f); Text("g").foregroundStyle(Color.calFaint) }
+                }
+                Section { Text("Logs a one-off entry with just these numbers. Great for restaurant meals or a label you already have.").font(.caption).foregroundStyle(Color.calMuted) }
+            }
+            .scrollContentBackground(.hidden).background(Color.calBG)
+            .navigationTitle("Quick add").navigationBarTitleDisplayMode(.inline)
+            .onAppear { meal = initialMeal ?? Meal.now() }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Add") {
+                        let entry = FoodEntry(name: name.isEmpty ? "Quick add" : name,
+                            kcal: Double(kcal) ?? 0, p: Double(p) ?? 0, c: Double(c) ?? 0, f: Double(f) ?? 0,
+                            micros: ["fiber": 0], meal: meal.rawValue)
+                        store.addFood(entry, on: date); Haptic.success(); dismiss()
+                    }.bold().disabled((Double(kcal) ?? 0) <= 0)
+                }
+            }
+        }
+    }
+    private func field(_ b: Binding<String>) -> some View {
+        TextField("0", text: b).keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(width: 80)
+    }
+}
+
 struct RecommendView: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) private var dismiss

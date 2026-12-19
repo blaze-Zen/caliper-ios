@@ -111,6 +111,7 @@ struct AppState: Codable {
     var weights: [Weighin] = [Weighin(date: Clock.today(), kg: 162.5 / 2.20462, bf: 13)]
     var workoutLog: [String: WorkoutDay] = [:]
     var settings = Settings()
+    var program: [ProgramDay]? = nil         // nil → use the built-in 5-day split; set once edited
 }
 
 // MARK: - Reference data types
@@ -134,8 +135,8 @@ struct ExerciseDef: Identifiable, Hashable {
     var tips: [String] = []         // 2–3 coaching points
 }
 
-struct ProgramExercise: Hashable { var exId: String; var sets: Int; var startLb: Double }
-struct ProgramDay: Hashable { var dow: Int; var name: String; var type: String; var ex: [ProgramExercise] }
+struct ProgramExercise: Hashable, Codable { var exId: String; var sets: Int; var startLb: Double }
+struct ProgramDay: Hashable, Codable { var dow: Int; var name: String; var type: String; var ex: [ProgramExercise] }
 
 // MARK: - Date helper
 enum Clock {

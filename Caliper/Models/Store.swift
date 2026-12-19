@@ -110,7 +110,7 @@ final class Store: ObservableObject {
     }
     func logSet(exId: String, index: Int, weightLb: Double, reps: Int) {
         let k = key(viewDate)
-        var day = state.workoutLog[k] ?? WorkoutDay(dayName: Engine.dayPlan(viewDate)?.name ?? "", entries: [:])
+        var day = state.workoutLog[k] ?? WorkoutDay(dayName: Engine.dayPlan(state, viewDate)?.name ?? "", entries: [:])
         var sets = day.entries[exId] ?? []
         while sets.count <= index { sets.append(WorkoutSet(w: weightLb, reps: reps)) }
         sets[index] = WorkoutSet(w: weightLb, reps: reps)
@@ -140,7 +140,7 @@ final class Store: ObservableObject {
         let today = Clock.today()
         let t = Engine.dayTotals(state, today)
         let mt = Engine.macroTargets(state)
-        let plan = Engine.dayPlan(Date())
+        let plan = Engine.dayPlan(state, Date())
         var nextName = "", nextMeta = ""
         if let plan, plan.type == "train" {
             let done = state.workoutLog[today]?.entries ?? [:]
@@ -160,6 +160,10 @@ final class Store: ObservableObject {
     }
 
     func resetAll() { state = AppState(); save() }
+
+    // MARK: program
+    func saveProgram(_ p: [ProgramDay]) { state.program = p.sorted { $0.dow < $1.dow }; save() }
+    func resetProgram() { state.program = nil; save() }
 
     // MARK: first-run onboarding
     // Stores stats + goal and seeds an initial energy/macro target from the formula (MacroFactor-style first estimate).

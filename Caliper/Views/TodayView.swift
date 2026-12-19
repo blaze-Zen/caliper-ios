@@ -5,6 +5,7 @@ struct TodayView: View {
     @State private var editEntry: FoodEntry? = nil
     @State private var addMeal: Meal? = nil
     @State private var showAdd = false
+    @State private var showQuick = false
     @State private var showRecs = false
     @State private var showMicros = false
 
@@ -30,8 +31,18 @@ struct TodayView: View {
             .background(Color.calBG)
             .navigationTitle("Caliper")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button { showAdd = true } label: { Label("Add food", systemImage: "magnifyingglass") }
+                        Button { showQuick = true } label: { Label("Quick add calories", systemImage: "bolt.fill") }
+                        Button { showRecs = true } label: { Label("Suggest foods", systemImage: "sparkles") }
+                    } label: { Image(systemName: "plus.circle.fill").font(.system(size: 18)) }
+                }
+            }
         }
         .sheet(isPresented: $showAdd) { AddFoodView(date: store.viewDate) }
+        .sheet(isPresented: $showQuick) { QuickAddView(date: store.viewDate) }
         .sheet(item: $addMeal) { m in AddFoodView(date: store.viewDate, initialMeal: m) }
         .sheet(item: $editEntry) { e in AddFoodView(date: store.viewDate, editing: e) }
         .sheet(isPresented: $showRecs) { RecommendView(date: store.viewDate) }

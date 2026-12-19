@@ -214,9 +214,11 @@ enum Engine {
         let sets = w.entries.values.reduce(0) { $0 + $1.count }
         return Int((Double(sets) * 9).rounded())
     }
-    static func dayPlan(_ date: Date) -> ProgramDay? {
+    /// The active program — the user's edited one, or the built-in 5-day split.
+    static func program(_ s: AppState) -> [ProgramDay] { s.program ?? Seed.program }
+    static func dayPlan(_ s: AppState, _ date: Date) -> ProgramDay? {
         let dow = Calendar.current.component(.weekday, from: date) - 1
-        return Seed.program.first { $0.dow == dow }
+        return program(s).first { $0.dow == dow }
     }
     /// Working-set count per muscle group over the last `days` days — training-volume readout.
     static func weeklyVolume(_ s: AppState, days: Int = 7) -> [(muscle: String, sets: Int)] {
