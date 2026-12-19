@@ -60,7 +60,7 @@ enum FoodPhotoAI {
         var items: [Item]
     }
 
-    // "anthropic" (default) or "google"
+    // "anthropic" (default), "google", or "openrouter"
     static var provider: String {
         let p = UserDefaults.standard.string(forKey: "AIVisionProvider") ?? ""
         return p.isEmpty ? "anthropic" : p
@@ -78,6 +78,11 @@ enum FoodPhotoAI {
     static var googleModel: String {
         let m = UserDefaults.standard.string(forKey: "AIVisionGoogleModel") ?? ""
         return m.isEmpty ? "gemini-2.0-flash" : m
+    }
+    static var openRouterKey: String { UserDefaults.standard.string(forKey: "AIVisionOpenRouterKey") ?? "" }
+    static var openRouterModel: String {
+        let m = UserDefaults.standard.string(forKey: "AIVisionOpenRouterModel") ?? ""
+        return m.isEmpty ? "google/gemini-2.0-flash-exp:free" : m
     }
 
     private static let systemPrompt = """
@@ -105,7 +110,12 @@ enum FoodPhotoAI {
         let prepped = downscale(image, maxDim: 1024)
         guard let jpeg = prepped.jpegData(compressionQuality: 0.75) else { throw AIError.badResponse }
         let b64 = jpeg.base64EncodedString()
-        let text = provider == "google" ? try await callGoogle(b64: b64) : try await callAnthropic(b64: b64)
+        let text: String
+        switch provider {
+        case "google":     text = try await callGoogle(b64: b64)
+        case "openrouter": text = try await callOpenRouter(b64: b64)
+        default:           text = try await callAnthropic(b64: b64)
+        }
         return try parse(text)
     }
 
@@ -173,6 +183,38 @@ enum FoodPhotoAI {
               let parts = content["parts"] as? [[String: Any]] else { throw AIError.badResponse }
         let text = parts.compactMap { $0["text"] as? String }.joined()
         guard !text.isEmpty else { throw AIError.badResponse }
+        return text
+    }
+
+    // MARK: OpenRouter (OpenAI-compatible) — free vision models via openrouter.ai
+    private static func callOpenRouter(b64: String) async throws -> String {
+        let key = openRouterKey
+        guard !key.isEmpty else { throw AIError.noKey }
+        let body: [String: Any] = [
+            "model": openRouterModel,
+            "max_tokens": 1200,
+            "messages": [
+                ["role": "system", "content": systemPrompt],
+                ["role": "user", "content": [
+                    ["type": "text", "text": jsonPrompt],
+                    ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64,\(b64)"]]
+                ]]
+            ]
+        ]
+        var req = URLRequest(url: URL(string: "https://openrouter.ai/api/v1/chat/completions")!)
+        req.httpMethod = "POST"; req.timeoutInterval = 60
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        req.setValue("Caliper", forHTTPHeaderField: "X-Title")   // generic app name, no personal data
+
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 else { throw apiError(data, status) }
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let choices = json["choices"] as? [[String: Any]],
+              let msg = choices.first?["message"] as? [String: Any],
+              let text = msg["content"] as? String, !text.isEmpty else { throw AIError.badResponse }
         return text
     }
 

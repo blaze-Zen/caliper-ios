@@ -116,6 +116,8 @@ struct YouView: View {
     @AppStorage("AIVisionModel") private var aiModel = ""
     @AppStorage("AIVisionGoogleKey") private var aiGoogleKey = ""
     @AppStorage("AIVisionGoogleModel") private var aiGoogleModel = ""
+    @AppStorage("AIVisionOpenRouterKey") private var aiORKey = ""
+    @AppStorage("AIVisionOpenRouterModel") private var aiORModel = ""
     private var s: AppState { store.state }
 
     var body: some View {
@@ -145,16 +147,22 @@ struct YouView: View {
                     Picker("Provider", selection: $aiProvider) {
                         Text("Claude (Anthropic)").tag("anthropic")
                         Text("Gemini / Gemma (Google)").tag("google")
+                        Text("OpenRouter (free models)").tag("openrouter")
                     }
                     if aiProvider == "anthropic" {
                         SecureField("sk-ant-… API key", text: $aiKey)
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
                         TextField("Model (optional, e.g. claude-opus-5-5)", text: $aiModel)
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    } else {
+                    } else if aiProvider == "google" {
                         SecureField("Google AI Studio API key", text: $aiGoogleKey)
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
                         TextField("Model (optional, e.g. gemini-2.0-flash)", text: $aiGoogleModel)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    } else {
+                        SecureField("sk-or-… OpenRouter API key", text: $aiORKey)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        TextField("Model (optional, a vision model ending :free)", text: $aiORModel)
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
                     }
                 } header: { Text("Food photo AI") } footer: {
@@ -181,6 +189,11 @@ struct YouView: View {
             return aiGoogleKey.isEmpty
                 ? "Get a free API key at aistudio.google.com (free tier, rate-limited). Photo → calories, macros & micros. Only the photo you pick is sent."
                 : "Photo → calories, macros & micronutrients is on (Google, free tier). Leave the model blank for gemini-2.0-flash."
+        }
+        if aiProvider == "openrouter" {
+            return aiORKey.isEmpty
+                ? "Get a free key at openrouter.ai → Keys, then use a vision model whose name ends in :free (e.g. google/gemini-2.0-flash-exp:free). Free models are rate-limited and vary. Only the photo you pick is sent."
+                : "Photo → calories, macros & micronutrients is on (OpenRouter). Leave the model blank for a free Gemini vision model; pick a paid model for more accuracy."
         }
         return aiKey.isEmpty
             ? "Paste your own Anthropic API key to turn on Photo → calories, macros & micros. Most accurate; costs a fraction of a cent per photo. Only the photo you pick is sent."
