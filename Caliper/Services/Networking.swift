@@ -33,8 +33,9 @@ enum OpenFoodFacts {
     }
 }
 
-// MARK: - AI photo → macros
-// Sends the meal photo to Anthropic's vision model and parses a per-item + total macro estimate.
+// MARK: - AI photo → macros + micros
+// Sends the meal photo to a vision model (Anthropic Claude by default, or Google Gemini/Gemma) and
+// parses a per-item + total estimate of calories, macros, fiber and the full micronutrient profile.
 // The key is the user's own (set in-app under You → Food photo AI, or Info.plist AIVisionAPIKey).
 // Only the chosen photo is sent — no other app data. For a shipped product, proxy through your own
 // server instead of embedding a key, so the key never lives on-device.
@@ -43,7 +44,7 @@ enum FoodPhotoAI {
         case noKey, badResponse, api(String)
         var errorDescription: String? {
             switch self {
-            case .noKey: return "No API key set."
+            case .noKey: return "No API key set. Add one in You → Food photo AI."
             case .badResponse: return "The model's reply couldn't be read."
             case .api(let m): return m
             }
@@ -53,20 +54,30 @@ enum FoodPhotoAI {
     struct Result {
         var name: String
         var kcal: Double; var p: Double; var c: Double; var f: Double; var fiber: Double
-        var confidence: String       // high | medium | low
-        var note: String             // portion/prep assumptions
+        var micros: [String: Double]  // keyed to the app's micro ids (sugar, sodium, iron, …)
+        var confidence: String        // high | medium | low
+        var note: String              // portion/prep assumptions
         var items: [Item]
     }
 
-    static var apiKey: String {
+    // "anthropic" (default) or "google"
+    static var provider: String {
+        let p = UserDefaults.standard.string(forKey: "AIVisionProvider") ?? ""
+        return p.isEmpty ? "anthropic" : p
+    }
+    static var anthropicKey: String {
         if let k = UserDefaults.standard.string(forKey: "AIVisionAPIKey"), !k.isEmpty { return k }
         return (Bundle.main.object(forInfoDictionaryKey: "AIVisionAPIKey") as? String) ?? ""
     }
-    // Override in You → Food photo AI or Info.plist (AIVisionModel). Defaults to the best vision model.
-    static var model: String {
+    static var googleKey: String { UserDefaults.standard.string(forKey: "AIVisionGoogleKey") ?? "" }
+    static var anthropicModel: String {
         if let m = UserDefaults.standard.string(forKey: "AIVisionModel"), !m.isEmpty { return m }
         let info = (Bundle.main.object(forInfoDictionaryKey: "AIVisionModel") as? String) ?? ""
         return info.isEmpty ? "claude-opus-5-5" : info
+    }
+    static var googleModel: String {
+        let m = UserDefaults.standard.string(forKey: "AIVisionGoogleModel") ?? ""
+        return m.isEmpty ? "gemini-2.0-flash" : m
     }
 
     private static let systemPrompt = """
@@ -74,40 +85,48 @@ enum FoodPhotoAI {
     food and must estimate the nutrition of the FULL portion visible. Judge quantity from visual cues — \
     plate and bowl size, utensils, hands, packaging, standard serving sizes. Account for every distinct \
     food and any visible oil, sauce, or dressing. Prefer realistic, specific numbers over round guesses. \
-    Cooked weights unless the food is clearly raw. If the image is not food, say so in the name and return zeros.
+    Cooked weights unless the food is clearly raw. Estimate micronutrients from typical composition of the \
+    foods you identify. If the image is not food, say so in the name and return zeros.
+    """
+
+    private static let jsonPrompt = """
+    Estimate the nutrition of the food in this photo for the full portion shown.
+    Respond with ONLY minified JSON — no prose, no markdown, no code fences — exactly this shape:
+    {"name":"short dish or meal name","items":[{"food":"item","qty":"approx portion e.g. 1 cup / 150 g / 2 pieces","kcal":0,"protein_g":0,"carbs_g":0,"fat_g":0}],"kcal":0,"protein_g":0,"carbs_g":0,"fat_g":0,"fiber_g":0,"micros":{"sugar_g":0,"satfat_g":0,"sodium_mg":0,"potassium_mg":0,"calcium_mg":0,"iron_mg":0,"magnesium_mg":0,"vitc_mg":0,"vitd_mcg":0,"vita_mcg":0,"b12_mcg":0},"confidence":"high","assumptions":"one short sentence on portion/prep assumptions"}
+    Rules: numbers only (no units inside numbers). Energy in kcal; protein/carbs/fat/fiber/sugar/satfat in grams; \
+    sodium/potassium/calcium/iron/magnesium/vitc in milligrams; vitd/vita/b12 in micrograms. The top-level \
+    kcal/protein_g/carbs_g/fat_g MUST equal the sum of the items. Fill every micros field with your best estimate \
+    (0 only if truly none). confidence is "high", "medium", or "low" based on how clearly you can judge the portion. \
+    Always return your best single estimate even if unsure.
     """
 
     static func estimate(image: UIImage) async throws -> Result {
-        let key = apiKey
-        guard !key.isEmpty else { throw AIError.noKey }
         // Larger, higher-quality image → better recognition than the old 420px thumbnail.
         let prepped = downscale(image, maxDim: 1024)
         guard let jpeg = prepped.jpegData(compressionQuality: 0.75) else { throw AIError.badResponse }
         let b64 = jpeg.base64EncodedString()
+        let text = provider == "google" ? try await callGoogle(b64: b64) : try await callAnthropic(b64: b64)
+        return try parse(text)
+    }
 
-        let prompt = """
-        Estimate the nutrition of the food in this photo for the full portion shown.
-        Respond with ONLY minified JSON — no prose, no markdown, no code fences — exactly this shape:
-        {"name":"short dish or meal name","items":[{"food":"item","qty":"approx portion e.g. 1 cup / 150 g / 2 pieces","kcal":0,"protein_g":0,"carbs_g":0,"fat_g":0}],"kcal":0,"protein_g":0,"carbs_g":0,"fat_g":0,"fiber_g":0,"confidence":"high","assumptions":"one short sentence on portion/prep assumptions"}
-        Rules: numbers only (no units inside numbers); macros in grams, energy in kcal. The top-level \
-        kcal/protein_g/carbs_g/fat_g MUST equal the sum of the items. confidence is "high", "medium", or "low" \
-        based on how clearly you can judge the portion. Always return your best single estimate even if unsure.
-        """
+    // MARK: Anthropic
+    private static func callAnthropic(b64: String) async throws -> String {
+        let key = anthropicKey
+        guard !key.isEmpty else { throw AIError.noKey }
         let body: [String: Any] = [
-            "model": model,
-            "max_tokens": 1024,
+            "model": anthropicModel,
+            "max_tokens": 1200,
             "system": systemPrompt,
             "messages": [[
                 "role": "user",
                 "content": [
                     ["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": b64]],
-                    ["type": "text", "text": prompt]
+                    ["type": "text", "text": jsonPrompt]
                 ]
             ]]
         ]
         var req = URLRequest(url: URL(string: "https://api.anthropic.com/v1/messages")!)
-        req.httpMethod = "POST"
-        req.timeoutInterval = 60
+        req.httpMethod = "POST"; req.timeoutInterval = 60
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue(key, forHTTPHeaderField: "x-api-key")
         req.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
@@ -115,31 +134,81 @@ enum FoodPhotoAI {
 
         let (data, resp) = try await URLSession.shared.data(for: req)
         let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
-        guard status == 200 else {
-            // Surface the real API error so a bad key/model is debuggable in-app.
-            if let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let e = j["error"] as? [String: Any], let m = e["message"] as? String {
-                throw AIError.api("API \(status): \(m)")
-            }
-            throw AIError.api("API returned status \(status).")
-        }
+        guard status == 200 else { throw apiError(data, status) }
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let content = json["content"] as? [[String: Any]],
               let text = content.compactMap({ $0["text"] as? String }).first else { throw AIError.badResponse }
+        return text
+    }
 
+    // MARK: Google (Gemini / Gemma) — free-tier key from aistudio.google.com
+    private static func callGoogle(b64: String) async throws -> String {
+        let key = googleKey
+        guard !key.isEmpty else { throw AIError.noKey }
+        // System prompt folded into the text part for broad Gemini + Gemma compatibility.
+        let combined = systemPrompt + "\n\n" + jsonPrompt
+        let body: [String: Any] = [
+            "contents": [[
+                "parts": [
+                    ["inline_data": ["mime_type": "image/jpeg", "data": b64]],
+                    ["text": combined]
+                ]
+            ]],
+            "generationConfig": ["temperature": 0.2, "maxOutputTokens": 1200]
+        ]
+        let urlStr = "https://generativelanguage.googleapis.com/v1beta/models/\(googleModel):generateContent"
+        guard let url = URL(string: urlStr) else { throw AIError.badResponse }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"; req.timeoutInterval = 60
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue(key, forHTTPHeaderField: "x-goog-api-key")   // key via header, never the URL
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 else { throw apiError(data, status) }
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let cands = json["candidates"] as? [[String: Any]],
+              let content = cands.first?["content"] as? [String: Any],
+              let parts = content["parts"] as? [[String: Any]] else { throw AIError.badResponse }
+        let text = parts.compactMap { $0["text"] as? String }.joined()
+        guard !text.isEmpty else { throw AIError.badResponse }
+        return text
+    }
+
+    private static func apiError(_ data: Data, _ status: Int) -> AIError {
+        if let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let e = j["error"] as? [String: Any], let m = e["message"] as? String {
+            return .api("API \(status): \(m)")
+        }
+        return .api("API returned status \(status).")
+    }
+
+    // MARK: parse (shared by both providers)
+    private static func d(_ o: [String: Any], _ k: String) -> Double { (o[k] as? Double) ?? Double("\(o[k] ?? "0")") ?? 0 }
+
+    private static func parse(_ text: String) throws -> Result {
         guard let start = text.firstIndex(of: "{"), let end = text.lastIndex(of: "}"), start < end,
               let obj = try? JSONSerialization.jsonObject(with: Data(text[start...end].utf8)) as? [String: Any]
         else { throw AIError.badResponse }
 
-        func d(_ o: [String: Any], _ k: String) -> Double { (o[k] as? Double) ?? Double("\(o[k] ?? "0")") ?? 0 }
         let items: [Item] = (obj["items"] as? [[String: Any]] ?? []).map {
             Item(food: ($0["food"] as? String) ?? "Item", qty: ($0["qty"] as? String) ?? "",
                  kcal: d($0, "kcal"), p: d($0, "protein_g"), c: d($0, "carbs_g"), f: d($0, "fat_g"))
         }
+        let fiber = d(obj, "fiber_g")
+        let m = obj["micros"] as? [String: Any] ?? [:]
+        let micros: [String: Double] = [
+            "fiber": fiber,
+            "sugar": d(m, "sugar_g"), "satfat": d(m, "satfat_g"),
+            "sodium": d(m, "sodium_mg"), "potas": d(m, "potassium_mg"),
+            "calcium": d(m, "calcium_mg"), "iron": d(m, "iron_mg"), "mag": d(m, "magnesium_mg"),
+            "vitc": d(m, "vitc_mg"), "vitd": d(m, "vitd_mcg"), "vita": d(m, "vita_mcg"), "b12": d(m, "b12_mcg")
+        ]
         return Result(
             name: (obj["name"] as? String) ?? "Meal",
             kcal: d(obj, "kcal"), p: d(obj, "protein_g"), c: d(obj, "carbs_g"), f: d(obj, "fat_g"),
-            fiber: d(obj, "fiber_g"),
+            fiber: fiber, micros: micros,
             confidence: (obj["confidence"] as? String) ?? "",
             note: (obj["assumptions"] as? String) ?? "",
             items: items)

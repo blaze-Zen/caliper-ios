@@ -111,8 +111,11 @@ struct YouView: View {
     @State private var showExport = false
     @State private var exportText = ""
     @State private var showImport = false
+    @AppStorage("AIVisionProvider") private var aiProvider = "anthropic"
     @AppStorage("AIVisionAPIKey") private var aiKey = ""
     @AppStorage("AIVisionModel") private var aiModel = ""
+    @AppStorage("AIVisionGoogleKey") private var aiGoogleKey = ""
+    @AppStorage("AIVisionGoogleModel") private var aiGoogleModel = ""
     private var s: AppState { store.state }
 
     var body: some View {
@@ -139,15 +142,23 @@ struct YouView: View {
                     Text("Reads your weight and workouts; writes weigh-ins back to Health.").font(.caption).foregroundStyle(Color.calFaint)
                 }
                 Section {
-                    SecureField("sk-ant-… vision API key", text: $aiKey)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    TextField("Model (optional, e.g. claude-opus-5-5)", text: $aiModel)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    Picker("Provider", selection: $aiProvider) {
+                        Text("Claude (Anthropic)").tag("anthropic")
+                        Text("Gemini / Gemma (Google)").tag("google")
+                    }
+                    if aiProvider == "anthropic" {
+                        SecureField("sk-ant-… API key", text: $aiKey)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        TextField("Model (optional, e.g. claude-opus-5-5)", text: $aiModel)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    } else {
+                        SecureField("Google AI Studio API key", text: $aiGoogleKey)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        TextField("Model (optional, e.g. gemini-2.0-flash)", text: $aiGoogleModel)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    }
                 } header: { Text("Food photo AI") } footer: {
-                    Text(aiKey.isEmpty
-                         ? "Paste your own Anthropic API key to turn on Photo → macros. Only the photo you pick is sent — nothing else leaves the device."
-                         : "Photo → macros is on. Leave the model blank to use the best vision model.")
-                        .font(.caption)
+                    Text(photoAIFooter).font(.caption)
                 }
                 Section("Your data") {
                     Button("Import weight data (CSV)") { showImport = true }
@@ -164,6 +175,16 @@ struct YouView: View {
             .alert("Backup copied to clipboard", isPresented: $showExport) { Button("OK") {} }
             .sheet(isPresented: $showImport) { WeightImportView() }
         }
+    }
+    private var photoAIFooter: String {
+        if aiProvider == "google" {
+            return aiGoogleKey.isEmpty
+                ? "Get a free API key at aistudio.google.com (free tier, rate-limited). Photo → calories, macros & micros. Only the photo you pick is sent."
+                : "Photo → calories, macros & micronutrients is on (Google, free tier). Leave the model blank for gemini-2.0-flash."
+        }
+        return aiKey.isEmpty
+            ? "Paste your own Anthropic API key to turn on Photo → calories, macros & micros. Most accurate; costs a fraction of a cent per photo. Only the photo you pick is sent."
+            : "Photo → calories, macros & micronutrients is on (Claude). Leave the model blank for the best vision model."
     }
     private func row(_ k: String, _ v: String) -> some View {
         HStack { Text(k).foregroundStyle(Color.calInk); Spacer(); Text(v).foregroundStyle(Color.calMuted) }

@@ -17,6 +17,7 @@ struct AddFoodView: View {
     @State private var fiber = ""
     @State private var amount = "1"
     @State private var baseVals: [String: Double]? = nil
+    @State private var aiMicros: [String: Double]? = nil   // full micro estimate from the photo AI
     @State private var unit = "ea"
     @State private var meal: Meal = .snack
     @State private var photoData: Data? = nil
@@ -145,7 +146,7 @@ struct AddFoodView: View {
     }
 
     private func fill(_ fd: FoodDef) {
-        baseVals = fd.vals; unit = fd.unit; name = fd.n
+        baseVals = fd.vals; aiMicros = nil; unit = fd.unit; name = fd.n
         amount = unit == "ea" ? "1" : String(Int(fd.grams == 0 ? 100 : fd.grams))
         applyAmount()
     }
@@ -172,7 +173,8 @@ struct AddFoodView: View {
         if let b = baseVals, let q = Double(amount) {
             let scale = unit == "ea" ? q : q / 100
             for k in Nutrient.microKeys { micros[k] = (b[k] ?? 0) * scale }
-        } else if let e = editing { micros = e.micros }
+        } else if let aiMicros { micros = aiMicros }      // photo AI's full micro estimate
+        else if let e = editing { micros = e.micros }
         micros["fiber"] = Double(fiber) ?? 0
         let entry = FoodEntry(id: editing?.id ?? UUID(),
             name: name.isEmpty ? "Food" : name,
@@ -206,7 +208,7 @@ struct AddFoodView: View {
         do {
             let r = try await FoodPhotoAI.estimate(image: ui)
             name = r.name; kcal = String(Int(r.kcal)); p = fmt(r.p); c = fmt(r.c); f = fmt(r.f); fiber = fmt(r.fiber)
-            baseVals = nil
+            baseVals = nil; aiMicros = r.micros
             let conf = r.confidence.isEmpty ? "" : "\(r.confidence.capitalized) confidence. "
             let detail = r.note.isEmpty ? "Review and adjust if needed." : r.note
             aiNote = conf + detail
