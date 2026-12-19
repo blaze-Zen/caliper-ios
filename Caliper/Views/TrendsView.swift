@@ -14,20 +14,19 @@ struct TrendsView: View {
                     HStack(spacing: 12) {
                         StatTile(label: "Weight",
                                  value: weightStr, sub: s.weights.count > 1 ? "trend · \(s.weights.count) logs" : "tap to log") { showWeigh = true }
-                        StatTile(label: "Maintenance today", value: "\(Int(Engine.maintenance(s).kcal))",
+                        StatTile(label: "Maintenance", value: "\(Int(Engine.maintenance(s).kcal))",
                                  sub: Engine.maintenance(s).ok ? "kcal · \(Engine.maintenance(s).conf) conf" : "kcal · estimate")
                     }
+                    reportCard
                     coachCard
                     weightChartCard
                     maintChartCard
-                    HStack(spacing: 12) {
-                        StatTile(label: "Avg intake · 7d", value: intake7, sub: "kcal / day")
-                        StatTile(label: "Weekly change", value: rateStr, sub: "\(Engine.wUnit(s))/wk trend")
-                    }
+                    if !Engine.bfSeries(s).isEmpty { bodyFatCard }
                 }.padding(16)
             }
             .background(Color.calBG)
             .navigationTitle("Trends").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { showWeigh = true } label: { Image(systemName: "plus.circle.fill") } } }
         }
         .sheet(isPresented: $showWeigh) { WeighInView() }
     }
@@ -42,18 +41,40 @@ struct TrendsView: View {
         let r = Engine.wDisp(s, wr.rate); return (r > 0 ? "+" : "") + String(format: "%.2f", r)
     }
 
+    // MARK: weekly report
+    private var reportCard: some View {
+        let adh = Int((Engine.adherence(s, days: 7) * 100).rounded())
+        return VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(title: "Weekly report")
+            HStack(spacing: 0) {
+                reportStat("\(adh)%", "logged", .calAccent)
+                divider
+                reportStat(intake7, "avg kcal", .calInk)
+                divider
+                reportStat(rateStr, "\(Engine.wUnit(s))/wk", .calInk)
+            }
+            WeekStrip(dots: Engine.weekDots(s, days: 7))
+        }.calCard()
+    }
+    private var divider: some View { Rectangle().fill(Color.calLine).frame(width: 1, height: 34) }
+    private func reportStat(_ v: String, _ l: String, _ color: Color) -> some View {
+        VStack(spacing: 3) {
+            Text(v).font(.system(size: 22, weight: .heavy, design: .rounded)).foregroundStyle(color)
+            Text(l.uppercased()).font(.system(size: 10, weight: .bold)).foregroundStyle(Color.calFaint)
+        }.frame(maxWidth: .infinity)
+    }
+
     private var coachCard: some View {
         let c = Engine.coach(s)
         let color: Color = c.state == "ok" ? .calGood : c.state == "bad" ? .calOver : c.state == "warn" ? .calWarn : .calMuted
         return VStack(alignment: .leading, spacing: 6) {
-            Text(c.verdict.uppercased()).font(.system(size: 12, weight: .heavy)).tracking(0.5)
-                .padding(.horizontal, 11).padding(.vertical, 4).background(color.opacity(0.2)).foregroundStyle(color).clipShape(Capsule())
+            Pill(text: c.verdict, color: color)
             Text(c.title).font(.system(size: 17, weight: .heavy))
             Text(c.msg).font(.system(size: 14)).foregroundStyle(Color.calInk)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16).background(Color.calAccent.opacity(0.1))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.calAccent, lineWidth: 1)).clipShape(RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.calAccent, lineWidth: 1)).clipShape(RoundedRectangle(cornerRadius: 18))
     }
 
     private var weightChartCard: some View {
@@ -114,6 +135,20 @@ struct TrendsView: View {
             }
         }.calCard()
     }
+
+    private var bodyFatCard: some View {
+        let bf = Engine.bfSeries(s)
+        return VStack(alignment: .leading, spacing: 10) {
+            SectionHeader(title: "Body fat %")
+            Chart {
+                ForEach(bf, id: \.date) { p in
+                    LineMark(x: .value("Date", Clock.date(p.date)), y: .value("bf", p.bf))
+                        .foregroundStyle(Color.calFat).lineStyle(.init(lineWidth: 2.5))
+                    PointMark(x: .value("Date", Clock.date(p.date)), y: .value("bf", p.bf)).foregroundStyle(Color.calFat).symbolSize(26)
+                }
+            }.frame(height: 130)
+        }.calCard()
+    }
 }
 
 struct WeighInView: View {
@@ -140,6 +175,7 @@ struct WeighInView: View {
                         guard let v = Double(weight) else { return }
                         store.logWeight(kg: Engine.wToKg(s, v), bf: Double(bf))
                         Task { await HealthKitService.shared.saveWeight(kg: Engine.wToKg(store.state, v)) }
+                        Haptic.success()
                         dismiss()
                     }.bold()
                 }

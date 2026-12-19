@@ -58,11 +58,29 @@ enum Engine {
         return out.map { (date: $0.0, kcal: $0.1, p: $0.2) }
     }
 
+    // MARK: meals
+    /// Entries for a day grouped into meal buckets, in canonical order. Unlabeled entries fall into Snacks.
+    static func mealGroups(_ s: AppState, _ d: String) -> [(meal: Meal, entries: [FoodEntry])] {
+        let all = dayEntries(s, d)
+        return Meal.allCases.compactMap { m in
+            let items = all.filter { Meal.from($0.meal) == m }
+            return items.isEmpty ? nil : (m, items)
+        }
+    }
+    static func mealTotals(_ entries: [FoodEntry]) -> (kcal: Double, p: Double, c: Double, f: Double) {
+        var k = 0.0, p = 0.0, c = 0.0, f = 0.0
+        for e in entries { k += e.kcal; p += e.p; c += e.c; f += e.f }
+        return (k, p, c, f)
+    }
+
     // MARK: adaptive maintenance
     static func weightSeries(_ s: AppState, upto: String? = nil) -> [(date: String, kg: Double, trend: Double)] {
         let ws = s.weights.filter { upto == nil || $0.date <= upto! }.sorted { $0.date < $1.date }
         let a = 0.25; var e: Double? = nil
         return ws.map { w in e = (e == nil) ? w.kg : a * w.kg + (1 - a) * e!; return (w.date, w.kg, e!) }
+    }
+    static func bfSeries(_ s: AppState) -> [(date: String, bf: Double)] {
+        s.weights.filter { $0.bf != nil }.sorted { $0.date < $1.date }.map { ($0.date, $0.bf ?? 0) }
     }
     static func weeklyRate(_ s: AppState, _ windowDays: Int, upto: String? = nil) -> (rate: Double, span: Int, points: Int)? {
         let ws = weightSeries(s, upto: upto); guard ws.count >= 2 else { return nil }
@@ -98,6 +116,24 @@ enum Engine {
         return Maint(ok: true, kcal: k.rounded(), conf: conf, rate: wr.rate)
     }
     static func goalAdjPerDay(_ s: AppState) -> Double { s.goal.ratePerWeekKg * KCAL_PER_KG / 7 }
+
+    // MARK: adherence
+    /// Share of the last `days` days that have a logged meal (0…1).
+    static func adherence(_ s: AppState, days: Int = 7) -> Double {
+        var hit = 0
+        for i in 0..<days {
+            let k = Clock.key(Clock.addDays(Date(), -i))
+            if dayTotals(s, k).kcal > 0 { hit += 1 }
+        }
+        return Double(hit) / Double(days)
+    }
+    /// Per-day "did they log" flags for the last `days` days, oldest first — for the weekly dot strip.
+    static func weekDots(_ s: AppState, days: Int = 7) -> [(key: String, logged: Bool, isToday: Bool)] {
+        (0..<days).reversed().map { i in
+            let d = Clock.addDays(Date(), -i); let k = Clock.key(d)
+            return (k, dayTotals(s, k).kcal > 0, Calendar.current.isDateInToday(d))
+        }
+    }
 
     // MARK: coach
     struct Coach { var state: String; var verdict: String; var title: String; var msg: String }
@@ -150,6 +186,29 @@ enum Engine {
         let topReps = ls.sets.filter { $0.w == top }.map { $0.reps }.max() ?? 0
         return topReps >= repRange(exId).1 ? top + plateStep(s) : top
     }
+    /// Estimated 1-rep max (Epley), in lb.
+    static func oneRM(_ set: WorkoutSet) -> Double { set.w * (1 + Double(set.reps) / 30.0) }
+    /// Best estimated 1RM ever recorded for an exercise, in lb.
+    static func bestOneRM(_ s: AppState, _ exId: String) -> (lb: Double, date: String)? {
+        var best: (Double, String)? = nil
+        for (d, day) in s.workoutLog {
+            for set in day.entries[exId] ?? [] {
+                let e = oneRM(set)
+                if best == nil || e > best!.0 { best = (e, d) }
+            }
+        }
+        return best.map { (lb: $0.0, date: $0.1) }
+    }
+    /// True if any set logged on `day` for `exId` beats the best 1RM from before that day.
+    static func isPR(_ s: AppState, _ exId: String, on day: String) -> Bool {
+        let todays = (s.workoutLog[day]?.entries[exId] ?? []).map { oneRM($0) }.max() ?? 0
+        guard todays > 0 else { return false }
+        var prior = 0.0
+        for (d, w) in s.workoutLog where d < day {
+            for set in w.entries[exId] ?? [] { prior = max(prior, oneRM(set)) }
+        }
+        return todays > prior + 0.01
+    }
     static func sessionBurn(_ s: AppState, _ d: String) -> Int {
         guard let w = s.workoutLog[d] else { return 0 }
         let sets = w.entries.values.reduce(0) { $0 + $1.count }
@@ -158,6 +217,22 @@ enum Engine {
     static func dayPlan(_ date: Date) -> ProgramDay? {
         let dow = Calendar.current.component(.weekday, from: date) - 1
         return Seed.program.first { $0.dow == dow }
+    }
+    /// Working-set count per muscle group over the last `days` days — training-volume readout.
+    static func weeklyVolume(_ s: AppState, days: Int = 7) -> [(muscle: String, sets: Int)] {
+        var counts: [String: Int] = [:]
+        let cutoff = Clock.key(Clock.addDays(Date(), -(days - 1)))
+        for (d, day) in s.workoutLog where d >= cutoff {
+            for (exId, sets) in day.entries {
+                let muscle = Seed.exercise(exId)?.muscle ?? "Other"
+                counts[muscle, default: 0] += sets.count
+            }
+        }
+        return counts.sorted { $0.value > $1.value }.map { (muscle: $0.key, sets: $0.value) }
+    }
+    static func sessionVolume(_ s: AppState, _ d: String) -> Double {
+        guard let w = s.workoutLog[d] else { return 0 }
+        return w.entries.values.flatMap { $0 }.reduce(0) { $0 + $1.w * Double($1.reps) }
     }
 
     // MARK: recents, frequents & streak

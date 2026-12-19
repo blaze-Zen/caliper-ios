@@ -5,6 +5,7 @@ struct TrainView: View {
     @StateObject private var rest = RestTimer()
     @State private var openEx: String? = nil
     @State private var swapFor: String? = nil
+    @State private var detailFor: String? = nil
     @State private var showHistory = false
 
     private var s: AppState { store.state }
@@ -21,6 +22,7 @@ struct TrainView: View {
                         } else {
                             restDayCard
                         }
+                        volumeCard
                         Button { showHistory = true } label: {
                             HStack { Text("Exercise history"); Spacer(); Image(systemName: "chevron.right") }
                                 .font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.calInk).calCard()
@@ -37,11 +39,14 @@ struct TrainView: View {
         .sheet(item: Binding(get: { swapFor.map { IdentifiedString($0) } }, set: { swapFor = $0?.value })) { item in
             SwapView(exId: item.value)
         }
+        .sheet(item: Binding(get: { detailFor.map { IdentifiedString($0) } }, set: { detailFor = $0?.value })) { item in
+            ExerciseDetailView(exId: item.value)
+        }
     }
 
     private var dateBar: some View {
         HStack {
-            Button { store.viewDate = Clock.addDays(store.viewDate, -1) } label: { Image(systemName: "chevron.left") }
+            Button { Haptic.tap(); store.viewDate = Clock.addDays(store.viewDate, -1) } label: { Image(systemName: "chevron.left") }
             Spacer()
             VStack {
                 Text(Calendar.current.isDateInToday(store.viewDate) ? "Today" : store.viewDate.formatted(.dateTime.weekday(.wide)))
@@ -49,7 +54,7 @@ struct TrainView: View {
                 Text(store.viewDate.formatted(.dateTime.month().day())).font(.caption).foregroundStyle(Color.calFaint)
             }
             Spacer()
-            Button { store.viewDate = Clock.addDays(store.viewDate, 1) } label: { Image(systemName: "chevron.right") }
+            Button { Haptic.tap(); store.viewDate = Clock.addDays(store.viewDate, 1) } label: { Image(systemName: "chevron.right") }
                 .disabled(Calendar.current.isDateInToday(store.viewDate))
         }.foregroundStyle(Color.calMuted)
     }
@@ -58,24 +63,54 @@ struct TrainView: View {
         let key = Clock.key(store.viewDate)
         let done = s.workoutLog[key]?.entries ?? [:]
         let finished = plan.ex.filter { (done[$0.exId]?.count ?? 0) >= $0.sets }.count
-        return VStack(alignment: .leading, spacing: 4) {
+        let allDone = finished == plan.ex.count && plan.ex.count > 0
+        let vol = Int(Engine.ldDisp(s, Engine.sessionVolume(s, key)))
+        return VStack(alignment: .leading, spacing: 8) {
             HStack {
-                VStack(alignment: .leading) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(plan.name).font(.system(size: 26, weight: .heavy, design: .rounded))
-                    Text("\(finished)/\(plan.ex.count) done · ~\(Engine.sessionBurn(s, key)) kcal").font(.caption).foregroundStyle(Color.calFaint)
+                    Text("\(finished)/\(plan.ex.count) done · \(vol) \(Engine.ldUnit(s)) volume · ~\(Engine.sessionBurn(s, key)) kcal")
+                        .font(.caption).foregroundStyle(Color.calFaint)
                 }
                 Spacer()
-                Text(plan.name.uppercased()).font(.system(size: 11, weight: .heavy)).padding(.horizontal, 10).padding(.vertical, 4)
-                    .background(Color.calAccent.opacity(0.18)).foregroundStyle(Color.calAccent).clipShape(Capsule())
+                Pill(text: allDone ? "complete ✓" : plan.name, color: allDone ? .calGood : .calAccent)
+            }
+            ThinBar(pct: plan.ex.isEmpty ? 0 : Double(finished) / Double(plan.ex.count), color: allDone ? .calGood : .calAccent)
+            if allDone {
+                Text("Session complete. Nice work — recovery and protein from here.").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.calGood)
             }
         }.frame(maxWidth: .infinity, alignment: .leading).calCard()
     }
 
     private var restDayCard: some View {
         VStack(spacing: 10) {
+            Image(systemName: "moon.zzz.fill").font(.system(size: 30)).foregroundStyle(Color.calAccent)
             Text("Rest day").font(.system(size: 26, weight: .heavy, design: .rounded))
             Text("No training scheduled. Walk, stretch, hit your protein.").font(.subheadline).foregroundStyle(Color.calMuted)
         }.frame(maxWidth: .infinity).padding(.vertical, 24).calCard()
+    }
+
+    private var volumeCard: some View {
+        let vol = Engine.weeklyVolume(s, days: 7)
+        return VStack(alignment: .leading, spacing: 10) {
+            SectionHeader(title: "Weekly volume · 7d")
+            if vol.isEmpty {
+                Text("Log training sets to see weekly volume per muscle group.").font(.footnote).foregroundStyle(Color.calFaint)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(vol, id: \.muscle) { v in
+                            VStack(spacing: 2) {
+                                Text("\(v.sets)").font(.system(size: 18, weight: .heavy, design: .rounded)).foregroundStyle(Color.calAccent)
+                                Text(v.muscle).font(.system(size: 10, weight: .bold)).foregroundStyle(Color.calMuted)
+                                Text("sets").font(.system(size: 9)).foregroundStyle(Color.calFaint)
+                            }
+                            .frame(width: 70).padding(.vertical, 10).background(Color.calBG).clipShape(RoundedRectangle(cornerRadius: 12))
+                        }
+                    }
+                }
+            }
+        }.calCard()
     }
 
     private func exerciseCard(_ pe: ProgramExercise) -> some View {
@@ -85,36 +120,52 @@ struct TrainView: View {
         let sug = Engine.suggestedLoad(s, pe.exId, pe.startLb)
         let isDone = logged.count >= pe.sets
         let isOpen = openEx == pe.exId
+        let isPR = Engine.isPR(s, pe.exId, on: key)
         return VStack(spacing: 0) {
-            Button { openEx = isOpen ? nil : pe.exId } label: {
+            Button { Haptic.tap(); withAnimation { openEx = isOpen ? nil : pe.exId } } label: {
                 HStack(spacing: 12) {
                     Image(systemName: isDone ? "checkmark.square.fill" : "square")
                         .foregroundStyle(isDone ? Color.calGood : Color.calFaint).font(.system(size: 22))
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(Engine.exName(s, pe.exId)).font(.system(size: 15.5, weight: .bold)).foregroundStyle(Color.calInk)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(Engine.exName(s, pe.exId)).font(.system(size: 15.5, weight: .bold)).foregroundStyle(Color.calInk)
+                            if isPR { Pill(text: "PR", color: .calGood) }
+                        }
                         Text("\(pe.sets) × \(rr.0)–\(rr.1) · \(Seed.exercise(pe.exId)?.muscle ?? "")").font(.system(size: 12.5)).foregroundStyle(Color.calMuted)
                     }
                     Spacer()
                     Text("\(logged.count)/\(pe.sets)").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.calAccent)
                 }.padding(14)
             }
-            if isOpen {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(hint(pe, rr: rr, sug: sug)).font(.system(size: 12)).foregroundStyle(Color.calMuted)
-                        .padding(9).frame(maxWidth: .infinity, alignment: .leading).background(Color.calSurface2).clipShape(RoundedRectangle(cornerRadius: 9))
-                    ForEach(0..<pe.sets, id: \.self) { i in
-                        SetRow(exId: pe.exId, index: i, defaultWeight: Engine.ldDisp(s, logged.indices.contains(i) ? logged[i].w : sug),
-                               defaultReps: logged.indices.contains(i) ? logged[i].reps : nil, done: logged.indices.contains(i)) { w, reps in
-                            store.logSet(exId: pe.exId, index: i, weightLb: Engine.ldToLb(s, w), reps: reps)
-                            let kind = Seed.exercise(pe.exId)?.kind ?? "isolation"
-                            rest.start(seconds: kind == "compound" ? s.settings.restCompound : s.settings.restIso, label: Engine.exName(s, pe.exId))
-                        }
-                    }
-                    Button("Swap exercise ↺") { swapFor = pe.exId }.font(.system(size: 12.5, weight: .bold)).foregroundStyle(Color.calAccent).padding(.top, 4)
-                }.padding([.horizontal, .bottom], 14)
-            }
+            if isOpen { expandedSets(pe, logged: logged, rr: rr, sug: sug) }
         }
-        .background(Color.calSurface).overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.calLine)).clipShape(RoundedRectangle(cornerRadius: 16))
+        .background(Color.calSurface).overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.calLine)).clipShape(RoundedRectangle(cornerRadius: 18))
+    }
+
+    private func expandedSets(_ pe: ProgramExercise, logged: [WorkoutSet], rr: (Int, Int), sug: Double) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(hint(pe, rr: rr, sug: sug)).font(.system(size: 12)).foregroundStyle(Color.calMuted)
+                Spacer()
+                Button { detailFor = pe.exId } label: { Image(systemName: "info.circle").font(.system(size: 16)).foregroundStyle(Color.calAccent) }
+            }
+            .padding(9).frame(maxWidth: .infinity, alignment: .leading).background(Color.calSurface2).clipShape(RoundedRectangle(cornerRadius: 9))
+            ForEach(0..<pe.sets, id: \.self) { i in
+                SetRow(exId: pe.exId, index: i,
+                       defaultWeight: Engine.ldDisp(s, logged.indices.contains(i) ? logged[i].w : sug),
+                       defaultReps: logged.indices.contains(i) ? logged[i].reps : nil,
+                       done: logged.indices.contains(i)) { w, reps in
+                    store.logSet(exId: pe.exId, index: i, weightLb: Engine.ldToLb(s, w), reps: reps)
+                    let kind = Seed.exercise(pe.exId)?.kind ?? "isolation"
+                    rest.start(seconds: kind == "compound" ? s.settings.restCompound : s.settings.restIso, label: Engine.exName(s, pe.exId))
+                }
+            }
+            HStack {
+                Button("Details ⓘ") { detailFor = pe.exId }.font(.system(size: 12.5, weight: .bold)).foregroundStyle(Color.calMuted)
+                Spacer()
+                Button("Swap exercise ↺") { swapFor = pe.exId }.font(.system(size: 12.5, weight: .bold)).foregroundStyle(Color.calAccent)
+            }.padding(.top, 4)
+        }.padding([.horizontal, .bottom], 14)
     }
 
     private func hint(_ pe: ProgramExercise, rr: (Int, Int), sug: Double) -> String {
@@ -151,7 +202,7 @@ struct SetRow: View {
                 .padding(9).background(Color.calBG).clipShape(RoundedRectangle(cornerRadius: 9)).frame(maxWidth: .infinity)
             Button(done ? "✓" : "Log") {
                 guard let r = Int(reps), r > 0 else { return }
-                onLog(Double(weight) ?? defaultWeight, r); done = true
+                onLog(Double(weight) ?? defaultWeight, r); done = true; Haptic.success()
             }
             .font(.system(size: 13, weight: .heavy)).padding(.horizontal, 13).padding(.vertical, 9)
             .background(done ? Color.calGood : Color.calAccent).foregroundStyle(.black).clipShape(RoundedRectangle(cornerRadius: 9))
@@ -178,6 +229,75 @@ struct RestBanner: View {
         .padding(12).background(Color.calInk).clipShape(RoundedRectangle(cornerRadius: 14))
         .padding(.horizontal, 16).padding(.bottom, 8).shadow(radius: 10)
     }
+}
+
+struct ExerciseDetailView: View {
+    @EnvironmentObject var store: Store
+    @Environment(\.dismiss) private var dismiss
+    let exId: String
+    var body: some View {
+        let s = store.state
+        let ex = Seed.exercise(exId)
+        let rr = Engine.repRange(exId)
+        let best = Engine.bestOneRM(s, exId)
+        var sessions: [(date: String, sets: [WorkoutSet])] = []
+        for d in s.workoutLog.keys.sorted(by: >) {
+            if let sets = s.workoutLog[d]?.entries[exId], !sets.isEmpty { sessions.append((d, sets)) }
+        }
+        return NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 13) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 6) {
+                            Pill(text: ex?.muscle ?? "", color: .calAccent)
+                            Pill(text: ex?.equipment ?? "Machine", color: .calCarb)
+                            Pill(text: "\(rr.0)–\(rr.1) reps", color: .calFat)
+                        }
+                        Text(ex?.cue ?? "").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.calInk)
+                    }.frame(maxWidth: .infinity, alignment: .leading).calCard()
+
+                    if let best {
+                        VStack(alignment: .leading, spacing: 4) {
+                            SectionHeader(title: "Estimated 1-rep max")
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                Text("\(Int(Engine.ldDisp(s, best.lb)))").font(.system(size: 30, weight: .heavy, design: .rounded)).foregroundStyle(Color.calAccent)
+                                Text(Engine.ldUnit(s)).font(.system(size: 14, weight: .bold)).foregroundStyle(Color.calMuted)
+                                Spacer()
+                                Text("set \(Clock.date(best.date).formatted(.dateTime.month().day()))").font(.caption).foregroundStyle(Color.calFaint)
+                            }
+                        }.frame(maxWidth: .infinity, alignment: .leading).calCard()
+                    }
+
+                    VStack(alignment: .leading, spacing: 9) {
+                        SectionHeader(title: "Form cues")
+                        ForEach(Array((ex?.tips ?? []).enumerated()), id: \.offset) { _, tip in
+                            HStack(alignment: .top, spacing: 9) {
+                                Image(systemName: "checkmark.circle.fill").font(.system(size: 14)).foregroundStyle(Color.calAccent).padding(.top, 1)
+                                Text(tip).font(.system(size: 14)).foregroundStyle(Color.calInk)
+                            }
+                        }
+                    }.frame(maxWidth: .infinity, alignment: .leading).calCard()
+
+                    if !sessions.isEmpty {
+                        VStack(alignment: .leading, spacing: 9) {
+                            SectionHeader(title: "Recent sessions")
+                            ForEach(Array(sessions.prefix(8).enumerated()), id: \.offset) { _, sess in
+                                HStack {
+                                    Text(Clock.date(sess.date).formatted(.dateTime.month().day())).font(.caption).foregroundStyle(Color.calFaint).frame(width: 52, alignment: .leading)
+                                    Text(sess.sets.map { "\(fmt(Engine.ldDisp(s, $0.w)))×\($0.reps)" }.joined(separator: ", ")).font(.system(size: 13))
+                                    Spacer()
+                                }.overlay(Divider().background(Color.calLine), alignment: .bottom)
+                            }
+                        }.frame(maxWidth: .infinity, alignment: .leading).calCard()
+                    }
+                }.padding(16)
+            }
+            .scrollContentBackground(.hidden).background(Color.calBG)
+            .navigationTitle(Engine.exName(s, exId)).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+    }
+    private func fmt(_ d: Double) -> String { (d.rounded() == d) ? String(Int(d)) : String(format: "%.1f", d) }
 }
 
 struct SwapView: View {

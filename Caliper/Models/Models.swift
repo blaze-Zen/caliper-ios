@@ -11,6 +11,42 @@ enum Nutrient {
     static let microKeys = micros.map { $0.k }
 }
 
+// MARK: - Meals
+enum Meal: String, CaseIterable, Identifiable {
+    case breakfast, lunch, dinner, snack
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .breakfast: return "Breakfast"
+        case .lunch: return "Lunch"
+        case .dinner: return "Dinner"
+        case .snack: return "Snacks"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .breakfast: return "sunrise.fill"
+        case .lunch: return "sun.max.fill"
+        case .dinner: return "moon.stars.fill"
+        case .snack: return "takeoutbag.and.cup.and.straw.fill"
+        }
+    }
+    /// Sensible default bucket for the current time of day.
+    static func now(_ date: Date = Date()) -> Meal {
+        let h = Calendar.current.component(.hour, from: date)
+        switch h {
+        case 4..<11: return .breakfast
+        case 11..<16: return .lunch
+        case 16..<22: return .dinner
+        default: return .snack
+        }
+    }
+    static func from(_ raw: String?) -> Meal {
+        guard let raw, let m = Meal(rawValue: raw) else { return .snack }
+        return m
+    }
+}
+
 // MARK: - Stored model
 struct FoodEntry: Codable, Identifiable, Hashable {
     var id = UUID()
@@ -20,6 +56,7 @@ struct FoodEntry: Codable, Identifiable, Hashable {
     var micros: [String: Double] = [:]
     var qtyLabel: String = ""
     var photoData: Data? = nil          // downscaled JPEG
+    var meal: String? = nil             // Meal.rawValue — optional for backward-compatible decode
 }
 
 struct Weighin: Codable, Hashable { var date: String; var kg: Double; var bf: Double? }
@@ -92,6 +129,9 @@ struct ExerciseDef: Identifiable, Hashable {
     var kind: String        // compound | isolation
     var muscle: String
     var alts: [String]
+    var equipment: String = "Machine"
+    var cue: String = ""            // one-line execution cue
+    var tips: [String] = []         // 2–3 coaching points
 }
 
 struct ProgramExercise: Hashable { var exId: String; var sets: Int; var startLb: Double }

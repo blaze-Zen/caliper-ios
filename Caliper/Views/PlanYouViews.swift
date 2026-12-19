@@ -307,3 +307,205 @@ struct ProgramView: View {
         }
     }
 }
+
+// MARK: - First-run onboarding
+struct OnboardingView: View {
+    @EnvironmentObject var store: Store
+    let onDone: () -> Void
+
+    @State private var step = 0
+    @State private var units = "imperial"
+    @State private var sex = "male"
+    @State private var age = ""
+    @State private var ft = ""
+    @State private var inch = ""
+    @State private var cm = ""
+    @State private var weight = ""
+    @State private var bf = ""
+    @State private var activity = 1.5
+    @State private var goalType = "gain"
+    @State private var goalW = ""
+    @State private var rate = 0.5
+    @State private var macro = 0   // 0 balanced, 1 high-protein, 2 lower-carb
+
+    private var isMetric: Bool { units == "metric" }
+    private var wUnit: String { isMetric ? "kg" : "lb" }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            progressBar
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    switch step {
+                    case 0: welcome
+                    case 1: aboutYou
+                    case 2: goalStep
+                    default: macroStep
+                    }
+                }.padding(20)
+            }
+            footer
+        }
+        .background(Color.calBG).foregroundStyle(Color.calInk)
+    }
+
+    private var progressBar: some View {
+        HStack(spacing: 6) {
+            ForEach(0..<4, id: \.self) { i in
+                Capsule().fill(i <= step ? Color.calAccent : Color.calSurface2).frame(height: 4)
+            }
+        }.padding(.horizontal, 20).padding(.top, 18)
+    }
+
+    private var welcome: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            ZStack {
+                Circle().stroke(LinearGradient.calFlame, lineWidth: 5).frame(width: 64, height: 64)
+                Image(systemName: "flame.fill").font(.system(size: 26)).foregroundStyle(Color.calAccent)
+            }.padding(.top, 20)
+            Text("Welcome to Caliper").font(.system(size: 30, weight: .heavy, design: .rounded))
+            Text("Your coach for nutrition and training in one place. Caliper learns your true metabolism from your weight trend and intake, then adapts your targets every week — no guesswork.")
+                .font(.system(size: 16)).foregroundStyle(Color.calMuted)
+            VStack(alignment: .leading, spacing: 12) {
+                feature("fork.knife", "Log food by meal, barcode, or AI photo")
+                feature("dumbbell.fill", "Train your program with progressive overload")
+                feature("chart.line.uptrend.xyaxis", "Adaptive targets that adjust to your results")
+            }.padding(.top, 6)
+            Picker("Units", selection: $units) { Text("Imperial (lb)").tag("imperial"); Text("Metric (kg)").tag("metric") }
+                .pickerStyle(.segmented).padding(.top, 8)
+        }
+    }
+    private func feature(_ icon: String, _ text: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).font(.system(size: 16)).foregroundStyle(Color.calAccent).frame(width: 26)
+            Text(text).font(.system(size: 15, weight: .semibold))
+        }
+    }
+
+    private var aboutYou: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            stepTitle("About you", "This sets your starting calorie estimate.")
+            labeled("Sex") {
+                Picker("", selection: $sex) { Text("Male").tag("male"); Text("Female").tag("female") }.pickerStyle(.segmented)
+            }
+            inputRow("Age", $age, "years")
+            if isMetric {
+                inputRow("Height", $cm, "cm")
+            } else {
+                labeled("Height") {
+                    HStack(spacing: 8) {
+                        field($ft); Text("ft").foregroundStyle(Color.calFaint)
+                        field($inch); Text("in").foregroundStyle(Color.calFaint)
+                    }
+                }
+            }
+            inputRow("Weight", $weight, wUnit)
+            inputRow("Body fat % (optional)", $bf, "%")
+            labeled("Daily activity") {
+                Picker("", selection: $activity) {
+                    Text("Sedentary").tag(1.2); Text("Light").tag(1.375); Text("Moderate").tag(1.5)
+                    Text("Very active").tag(1.725); Text("Athlete").tag(1.9)
+                }.pickerStyle(.menu).tint(.calAccent)
+            }
+        }
+    }
+
+    private var goalStep: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            stepTitle("Your goal", "Caliper targets a surplus or deficit to hit this rate.")
+            labeled("Direction") {
+                Picker("", selection: $goalType) { Text("Lose").tag("lose"); Text("Maintain").tag("maintain"); Text("Gain").tag("gain") }.pickerStyle(.segmented)
+            }
+            if goalType != "maintain" {
+                inputRow("Goal weight", $goalW, wUnit)
+                labeled("Rate (\(wUnit)/week)") {
+                    Picker("", selection: $rate) { ForEach([0.25, 0.5, 0.75, 1.0], id: \.self) { Text(String($0)).tag($0) } }.pickerStyle(.segmented)
+                }
+                Text(goalType == "gain"
+                     ? "A slower gain (0.25–0.5) keeps more of the added weight as muscle."
+                     : "0.5–1% of bodyweight a week preserves muscle while losing fat.")
+                    .font(.footnote).foregroundStyle(Color.calMuted)
+            } else {
+                Text("You'll aim to hold your current weight. Caliper will keep your intake at maintenance.")
+                    .font(.footnote).foregroundStyle(Color.calMuted)
+            }
+        }
+    }
+
+    private var macroStep: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            stepTitle("Macro split", "How to divide your calories. You can change this anytime.")
+            ForEach(0..<3, id: \.self) { i in
+                Button { Haptic.tap(); macro = i } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(macroName(i)).font(.system(size: 16, weight: .bold)).foregroundStyle(Color.calInk)
+                            Text(macroDesc(i)).font(.system(size: 13)).foregroundStyle(Color.calMuted)
+                        }
+                        Spacer()
+                        Image(systemName: macro == i ? "largecircle.fill.circle" : "circle").foregroundStyle(Color.calAccent).font(.system(size: 20))
+                    }.calCard()
+                }
+            }
+            Text("Caliper starts with a formula estimate, then dials in your real numbers as you log.")
+                .font(.footnote).foregroundStyle(Color.calMuted).padding(.top, 4)
+        }
+    }
+
+    private var footer: some View {
+        HStack(spacing: 10) {
+            if step > 0 {
+                SecondaryButton(title: "Back") { withAnimation { step -= 1 } }
+            }
+            PrimaryButton(title: step == 3 ? "Start" : "Continue") {
+                if step == 3 { finish() } else { withAnimation { step += 1 } }
+            }
+        }.padding(16).background(Color.calBG)
+    }
+
+    // MARK: helpers
+    private func stepTitle(_ t: String, _ sub: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(t).font(.system(size: 26, weight: .heavy, design: .rounded))
+            Text(sub).font(.system(size: 14)).foregroundStyle(Color.calMuted)
+        }
+    }
+    private func labeled<V: View>(_ label: String, @ViewBuilder _ content: () -> V) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(label.uppercased()).font(.system(size: 12, weight: .bold)).tracking(0.5).foregroundStyle(Color.calMuted)
+            content()
+        }
+    }
+    private func inputRow(_ label: String, _ b: Binding<String>, _ unit: String) -> some View {
+        labeled(label) {
+            HStack { field(b); Text(unit).foregroundStyle(Color.calFaint) }
+        }
+    }
+    private func field(_ b: Binding<String>) -> some View {
+        TextField("0", text: b).keyboardType(.decimalPad)
+            .padding(12).background(Color.calSurface).overlay(RoundedRectangle(cornerRadius: 11).stroke(Color.calLine)).clipShape(RoundedRectangle(cornerRadius: 11))
+    }
+    private func macroName(_ i: Int) -> String { ["Balanced", "High protein", "Lower carb"][i] }
+    private func macroDesc(_ i: Int) -> String { ["30% protein · 40% carb · 30% fat", "35% protein · 40% carb · 25% fat", "35% protein · 25% carb · 40% fat"][i] }
+    private func macroRatios(_ i: Int) -> (Double, Double, Double) { [(30, 40, 30), (35, 40, 25), (35, 25, 40)][i] }
+
+    private func finish() {
+        let lbPerKg = Engine.LB_PER_KG
+        let w = Double(weight) ?? (isMetric ? 75 : 165)
+        let weightKg = isMetric ? w : w / lbPerKg
+        let heightCm: Double = isMetric ? (Double(cm) ?? 175)
+            : ((Double(ft) ?? 5) * 12 + (Double(inch) ?? 9)) * Engine.CM_PER_IN
+        let gW = Double(goalW) ?? w
+        let goalKg = isMetric ? gW : gW / lbPerKg
+        let signedRate = goalType == "lose" ? -rate : (goalType == "gain" ? rate : 0)
+        let rateKg = isMetric ? signedRate : signedRate / lbPerKg
+        let (pr, cr, fr) = macroRatios(macro)
+        store.state.profile.units = units
+        store.applyOnboarding(sex: sex, age: Int(age) ?? 25, heightCm: heightCm, weightKg: weightKg,
+                              bodyFat: Double(bf), activity: activity,
+                              goalType: goalType, goalWeightKg: goalKg, ratePerWeekKg: rateKg,
+                              protein: pr, carb: cr, fat: fr)
+        Haptic.success()
+        onDone()
+    }
+}

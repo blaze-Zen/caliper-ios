@@ -2,9 +2,11 @@ import SwiftUI
 
 struct TodayView: View {
     @EnvironmentObject var store: Store
-    @State private var showAdd = false
     @State private var editEntry: FoodEntry? = nil
+    @State private var addMeal: Meal? = nil
+    @State private var showAdd = false
     @State private var showRecs = false
+    @State private var showMicros = false
 
     private var s: AppState { store.state }
     private var dayKey: String { Clock.key(store.viewDate) }
@@ -16,20 +18,12 @@ struct TodayView: View {
                 VStack(spacing: 13) {
                     dateBar
                     energyCard
+                    weekCard
+                    ForEach(Meal.allCases) { mealCard($0) }
                     microCard
-                    logCard
                     HStack(spacing: 10) {
-                        Button { showAdd = true } label: {
-                            Text("+ Add food").frame(maxWidth: .infinity).padding(15)
-                                .background(Color.calAccent).foregroundStyle(.black).font(.system(size: 16, weight: .heavy))
-                                .clipShape(RoundedRectangle(cornerRadius: 13))
-                        }
-                        Button { showRecs = true } label: {
-                            Text("Suggest").padding(.horizontal, 18).padding(.vertical, 15)
-                                .background(Color.calSurface).foregroundStyle(Color.calInk).font(.system(size: 16, weight: .bold))
-                                .overlay(RoundedRectangle(cornerRadius: 13).stroke(Color.calLine))
-                                .clipShape(RoundedRectangle(cornerRadius: 13))
-                        }
+                        PrimaryButton(title: "Add food", icon: "plus") { showAdd = true }
+                        SecondaryButton(title: "Suggest", icon: "sparkles") { showRecs = true }
                     }
                 }.padding(16)
             }
@@ -38,13 +32,15 @@ struct TodayView: View {
             .navigationBarTitleDisplayMode(.inline)
         }
         .sheet(isPresented: $showAdd) { AddFoodView(date: store.viewDate) }
+        .sheet(item: $addMeal) { m in AddFoodView(date: store.viewDate, initialMeal: m) }
         .sheet(item: $editEntry) { e in AddFoodView(date: store.viewDate, editing: e) }
         .sheet(isPresented: $showRecs) { RecommendView(date: store.viewDate) }
     }
 
+    // MARK: date bar
     private var dateBar: some View {
         HStack {
-            Button { store.viewDate = Clock.addDays(store.viewDate, -1) } label: { Image(systemName: "chevron.left") }
+            Button { Haptic.tap(); store.viewDate = Clock.addDays(store.viewDate, -1) } label: { Image(systemName: "chevron.left") }
             Spacer()
             VStack(spacing: 2) {
                 Text(Calendar.current.isDateInToday(store.viewDate) ? "Today" : store.viewDate.formatted(.dateTime.weekday(.wide)))
@@ -58,29 +54,31 @@ struct TodayView: View {
                 }
             }
             Spacer()
-            Button { store.viewDate = Clock.addDays(store.viewDate, 1) } label: { Image(systemName: "chevron.right") }
+            Button { Haptic.tap(); store.viewDate = Clock.addDays(store.viewDate, 1) } label: { Image(systemName: "chevron.right") }
                 .disabled(Calendar.current.isDateInToday(store.viewDate))
         }.foregroundStyle(Color.calMuted)
     }
 
+    // MARK: energy hero
     private var energyCard: some View {
         let t = Engine.dayTotals(s, dayKey)
         let mt = Engine.macroTargets(s)
         let net = Engine.netCarb(t)
-        return VStack(spacing: 15) {
+        return VStack(spacing: 16) {
             HStack(spacing: 18) {
                 CalorieRing(value: t.kcal, target: mt.kcal)
                 VStack(spacing: 0) {
                     rowKV("Target", "\(Int(mt.kcal))")
-                    rowKV("Food", "\(Int(t.kcal.rounded()))")
-                    rowKV("Burned (est)", "~\(Engine.sessionBurn(s, dayKey))")
+                    rowKV("Eaten", "\(Int(t.kcal.rounded()))")
+                    rowKV("Burned", "~\(Engine.sessionBurn(s, dayKey))")
                     rowKV("Remaining", "\(Int((mt.kcal - t.kcal).rounded()))", over: t.kcal > mt.kcal)
                 }
             }
-            HStack(spacing: 12) {
-                MacroBar(name: "Protein", now: t.p, target: mt.protein, color: .calAccent)
-                MacroBar(name: "Net carbs", now: net, target: mt.carbs, color: .calCarb)
-                MacroBar(name: "Fat", now: t.f, target: mt.fat, color: .calFat)
+            Divider().background(Color.calLine)
+            HStack(spacing: 10) {
+                MacroRing(name: "Protein", now: t.p, target: mt.protein, color: .calProtein)
+                MacroRing(name: "Net carb", now: net, target: mt.carbs, color: .calCarb)
+                MacroRing(name: "Fat", now: t.f, target: mt.fat, color: .calFat)
             }
         }.calCard()
     }
@@ -88,78 +86,100 @@ struct TodayView: View {
         HStack {
             Text(k).font(.system(size: 13)).foregroundStyle(Color.calMuted)
             Spacer()
-            Text(v).font(.system(size: 15, weight: .bold)).foregroundStyle(over ? Color.calOver : Color.calInk)
+            Text(v).font(.system(size: 16, weight: .bold)).foregroundStyle(over ? Color.calOver : Color.calInk)
         }
         .padding(.vertical, 5)
         .overlay(Divider().background(Color.calLine), alignment: .bottom)
     }
 
-    private var microCard: some View {
-        let t = Engine.dayTotals(s, dayKey)
-        let cols = [GridItem(.flexible()), GridItem(.flexible())]
+    // MARK: weekly adherence
+    private var weekCard: some View {
+        let adh = Int((Engine.adherence(s, days: 7) * 100).rounded())
         return VStack(alignment: .leading, spacing: 11) {
-            SectionHeader(title: "Micronutrients")
-            // water
-            let wd = s.water[dayKey] ?? 0
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack { Text("Water").font(.system(size: 12.5, weight: .semibold)); Spacer()
-                        Text("\(Int(wd)) / \(Int(s.waterTarget)) ml").font(.system(size: 12)).foregroundStyle(Color.calMuted) }
-                    GeometryReader { g in ZStack(alignment: .leading) {
-                        Capsule().fill(Color.calSurface2)
-                        Capsule().fill(Color.calCarb).frame(width: g.size.width * min(1, wd / s.waterTarget)) } }.frame(height: 6)
-                }
-                Button("+250") { store.state.water[dayKey, default: 0] += 250; store.save() }
-                    .font(.system(size: 13, weight: .bold)).padding(.horizontal, 10).padding(.vertical, 7)
-                    .background(Color.calSurface2).clipShape(Capsule())
-                Button("−") { store.state.water[dayKey] = max(0, (store.state.water[dayKey] ?? 0) - 250); store.save() }
-                    .font(.system(size: 13, weight: .bold)).padding(.horizontal, 12).padding(.vertical, 7)
-                    .background(Color.calSurface2).clipShape(Capsule())
+            HStack {
+                SectionHeader(title: "This week")
+                Spacer()
+                Text("\(adh)% logged").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.calAccent)
             }
-            LazyVGrid(columns: cols, alignment: .leading, spacing: 11) {
-                ForEach(Nutrient.micros, id: \.k) { m in
-                    MicroRow(label: m.label, value: t.micros[m.k] ?? 0, unit: m.unit,
-                             target: s.microTargets[m.k], maxv: s.microTargets[m.k + "_max"] ?? m.max)
+            WeekStrip(dots: Engine.weekDots(s, days: 7))
+        }.calCard()
+    }
+
+    // MARK: meal cards
+    private func mealCard(_ meal: Meal) -> some View {
+        let entries = Engine.dayEntries(s, dayKey).filter { Meal.from($0.meal) == meal }
+        let mt = Engine.mealTotals(entries)
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                Image(systemName: meal.icon).font(.system(size: 14)).foregroundStyle(Color.calAccent)
+                Text(meal.label).font(.system(size: 15, weight: .bold)).foregroundStyle(Color.calInk)
+                Spacer()
+                if mt.kcal > 0 {
+                    Text("\(Int(mt.kcal.rounded())) kcal").font(.system(size: 13, weight: .bold)).foregroundStyle(Color.calMuted)
                 }
+                Button { Haptic.tap(); addMeal = meal } label: {
+                    Image(systemName: "plus.circle.fill").font(.system(size: 22)).foregroundStyle(Color.calAccent)
+                }
+            }
+            .padding(.bottom, entries.isEmpty ? 0 : 6)
+            if entries.isEmpty {
+                Text("No items").font(.system(size: 12)).foregroundStyle(Color.calFaint).padding(.top, 6)
+            } else {
+                ForEach(entries) { e in entryRow(e) }
             }
         }.calCard()
     }
 
-    private var logCard: some View {
-        let entries = Engine.dayEntries(s, dayKey)
-        return VStack(alignment: .leading, spacing: 0) {
-            SectionHeader(title: "Food log").padding(.bottom, 8)
-            if entries.isEmpty {
-                VStack(spacing: 14) {
-                    Text("Nothing logged yet.\nAdd food or tap Suggest.").multilineTextAlignment(.center)
-                        .font(.system(size: 14)).foregroundStyle(Color.calFaint)
-                    if Engine.previousLoggedDay(s, before: dayKey) != nil {
-                        Button { store.copyPreviousDay(to: store.viewDate) } label: {
-                            Label("Copy my last logged day", systemImage: "doc.on.doc")
-                                .font(.system(size: 14, weight: .bold)).foregroundStyle(Color.calInk)
-                                .padding(.horizontal, 16).padding(.vertical, 10)
-                                .overlay(RoundedRectangle(cornerRadius: 11).stroke(Color.calLine))
-                        }
+    private func entryRow(_ e: FoodEntry) -> some View {
+        Button { Haptic.tap(); editEntry = e } label: {
+            HStack(spacing: 12) {
+                if let d = e.photoData, let ui = UIImage(data: d) {
+                    Image(uiImage: ui).resizable().scaledToFill().frame(width: 40, height: 40).clipShape(RoundedRectangle(cornerRadius: 9))
+                }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(e.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.calInk).lineLimit(1)
+                    Text("\(Int(e.p))P · \(Int(e.c - (e.micros["fiber"] ?? 0)))C · \(Int(e.f))F\(e.qtyLabel.isEmpty ? "" : " · \(e.qtyLabel)")")
+                        .font(.system(size: 12)).foregroundStyle(Color.calFaint)
+                }
+                Spacer()
+                Text("\(Int(e.kcal)) ").font(.system(size: 15, weight: .bold)).foregroundStyle(Color.calInk)
+                + Text("kcal").font(.system(size: 11)).foregroundStyle(Color.calFaint)
+            }.padding(.vertical, 9)
+        }
+        .overlay(Divider().background(Color.calLine), alignment: .bottom)
+    }
+
+    // MARK: micros (collapsible)
+    private var microCard: some View {
+        let t = Engine.dayTotals(s, dayKey)
+        let cols = [GridItem(.flexible()), GridItem(.flexible())]
+        let wd = s.water[dayKey] ?? 0
+        return VStack(alignment: .leading, spacing: 11) {
+            Button { withAnimation { showMicros.toggle() } } label: {
+                HStack {
+                    SectionHeader(title: "Micronutrients & water")
+                    Image(systemName: showMicros ? "chevron.up" : "chevron.down").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.calMuted)
+                }
+            }
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack { Text("Water").font(.system(size: 12.5, weight: .semibold)); Spacer()
+                        Text("\(Int(wd)) / \(Int(s.waterTarget)) ml").font(.system(size: 12)).foregroundStyle(Color.calMuted) }
+                    ThinBar(pct: wd / s.waterTarget, color: .calCarb)
+                }
+                Button("+250") { Haptic.tap(); store.state.water[dayKey, default: 0] += 250; store.save() }
+                    .font(.system(size: 13, weight: .bold)).padding(.horizontal, 10).padding(.vertical, 7)
+                    .background(Color.calSurface2).clipShape(Capsule())
+                Button("−") { Haptic.tap(); store.state.water[dayKey] = max(0, (store.state.water[dayKey] ?? 0) - 250); store.save() }
+                    .font(.system(size: 13, weight: .bold)).padding(.horizontal, 12).padding(.vertical, 7)
+                    .background(Color.calSurface2).clipShape(Capsule())
+            }
+            if showMicros {
+                LazyVGrid(columns: cols, alignment: .leading, spacing: 11) {
+                    ForEach(Nutrient.micros, id: \.k) { m in
+                        MicroRow(label: m.label, value: t.micros[m.k] ?? 0, unit: m.unit,
+                                 target: s.microTargets[m.k], maxv: s.microTargets[m.k + "_max"] ?? m.max)
                     }
-                }.frame(maxWidth: .infinity).padding(.vertical, 22)
-            } else {
-                ForEach(entries) { e in
-                    Button { editEntry = e } label: {
-                        HStack(spacing: 12) {
-                            if let d = e.photoData, let ui = UIImage(data: d) {
-                                Image(uiImage: ui).resizable().scaledToFill().frame(width: 40, height: 40).clipShape(RoundedRectangle(cornerRadius: 9))
-                            }
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(e.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.calInk).lineLimit(1)
-                                Text("\(Int(e.p))P · \(Int(e.c - (e.micros["fiber"] ?? 0)))C · \(Int(e.f))F\(e.qtyLabel.isEmpty ? "" : " · \(e.qtyLabel)")")
-                                    .font(.system(size: 12)).foregroundStyle(Color.calFaint)
-                            }
-                            Spacer()
-                            Text("\(Int(e.kcal)) ").font(.system(size: 15, weight: .bold)).foregroundStyle(Color.calInk)
-                            + Text("kcal").font(.system(size: 11)).foregroundStyle(Color.calFaint)
-                        }.padding(.vertical, 11)
-                    }
-                    .overlay(Divider().background(Color.calLine), alignment: .bottom)
                 }
             }
         }.calCard()

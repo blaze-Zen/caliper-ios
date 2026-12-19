@@ -16,6 +16,7 @@ struct CaliperApp: App {
 
 struct ContentView: View {
     @EnvironmentObject var store: Store
+    @AppStorage("didOnboard") private var didOnboard = false
     @State private var tab = 0
     var body: some View {
         TabView(selection: $tab) {
@@ -26,6 +27,11 @@ struct ContentView: View {
             YouView().tabItem { Label("You", systemImage: "person.fill") }.tag(4)
         }
         .tabBarStyled()
+        .fullScreenCover(isPresented: Binding(
+            get: { !didOnboard && store.isFreshInstall },
+            set: { if !$0 { didOnboard = true } })) {
+            OnboardingView { didOnboard = true }.environmentObject(store)
+        }
     }
 }
 

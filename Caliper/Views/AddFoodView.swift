@@ -6,6 +6,7 @@ struct AddFoodView: View {
     @Environment(\.dismiss) private var dismiss
     let date: Date
     var editing: FoodEntry? = nil
+    var initialMeal: Meal? = nil
 
     @State private var query = ""
     @State private var name = ""
@@ -17,6 +18,7 @@ struct AddFoodView: View {
     @State private var amount = "1"
     @State private var baseVals: [String: Double]? = nil
     @State private var unit = "ea"
+    @State private var meal: Meal = .snack
     @State private var photoData: Data? = nil
     @State private var photoItem: PhotosPickerItem? = nil
     @State private var showScanner = false
@@ -30,65 +32,32 @@ struct AddFoodView: View {
     var body: some View {
         NavigationStack {
             Form {
-                if !isEdit {
-                    Section {
-                        TextField("Search foods…", text: $query)
-                        ForEach(matches, id: \.id) { fd in
-                            Button { fill(fd) } label: {
-                                HStack {
-                                    VStack(alignment: .leading) {
-                                        Text(fd.n).foregroundStyle(Color.calInk)
-                                        Text(servingDesc(fd)).font(.caption).foregroundStyle(Color.calFaint)
-                                    }
-                                    Spacer(); Image(systemName: "plus.circle.fill").foregroundStyle(Color.calAccent)
-                                }
-                            }
-                        }
-                    } header: { Text("Database") }
-
-                    if query.isEmpty && !recents.isEmpty {
-                        Section {
-                            ForEach(recents) { quickRow($0) }
-                        } header: { Text("Recent — tap to log again") }
-                    }
-
-                    if query.isEmpty && !frequents.isEmpty {
-                        Section {
-                            ForEach(frequents) { quickRow($0) }
-                        } header: { Text("Frequent") }
-                    }
-
-                    Section {
-                        Button { showScanner = true } label: { Label("Scan barcode", systemImage: "barcode.viewfinder") }
-                        PhotosPicker(selection: $photoItem, matching: .images) {
-                            Label(aiBusy ? "Analyzing photo…" : "Photo → macros (AI)", systemImage: "camera.fill")
-                        }.disabled(aiBusy)
-                        if let aiError { Text(aiError).font(.caption).foregroundStyle(Color.calOver) }
-                    } header: { Text("Capture") }
+                Section("Meal") {
+                    Picker("Meal", selection: $meal) {
+                        ForEach(Meal.allCases) { Text($0.label).tag($0) }
+                    }.pickerStyle(.segmented)
                 }
+
+                if !isEdit { captureSection; searchSection }
 
                 if let photoData, let ui = UIImage(data: photoData) {
                     Section {
                         Image(uiImage: ui).resizable().scaledToFit().frame(maxHeight: 160).clipShape(RoundedRectangle(cornerRadius: 10))
-                        if let aiNote {
-                            Label(aiNote, systemImage: "sparkles").font(.caption).foregroundStyle(Color.calMuted)
-                        }
+                        if let aiNote { Label(aiNote, systemImage: "sparkles").font(.caption).foregroundStyle(Color.calMuted) }
                     }
                 }
 
-                Section {
+                Section("Entry") {
                     TextField("Name", text: $name)
                     HStack { Text("Calories"); Spacer(); num($kcal) }
                     HStack { Text(unit == "ea" ? "Servings" : "Grams"); Spacer(); num($amount).onChange(of: amount) { applyAmount() } }
-                } header: { Text("Entry") }
-
-                Section {
+                }
+                Section("Macros") {
                     HStack { Text("Protein"); Spacer(); num($p); Text("g").foregroundStyle(Color.calFaint) }
                     HStack { Text("Carbs"); Spacer(); num($c); Text("g").foregroundStyle(Color.calFaint) }
                     HStack { Text("Fat"); Spacer(); num($f); Text("g").foregroundStyle(Color.calFaint) }
                     HStack { Text("Fiber"); Spacer(); num($fiber); Text("g").foregroundStyle(Color.calFaint) }
-                } header: { Text("Macros") }
-
+                }
                 if isEdit {
                     Section { Button(role: .destructive) { store.deleteFood(editing!.id, on: date); dismiss() } label: { Text("Delete entry") } }
                 }
@@ -100,11 +69,45 @@ struct AddFoodView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button(isEdit ? "Save" : "Add") { submit() }.bold() }
             }
-            .onAppear(perform: loadEditing)
+            .onAppear(perform: onAppearSetup)
             .onChange(of: photoItem) { Task { await handlePhoto() } }
             .fullScreenCover(isPresented: $showScanner) {
                 BarcodeScannerScreen { code in showScanner = false; Task { await lookupBarcode(code) } } onCancel: { showScanner = false }
             }
+        }
+    }
+
+    private var captureSection: some View {
+        Section("Capture") {
+            PhotosPicker(selection: $photoItem, matching: .images) {
+                Label(aiBusy ? "Analyzing photo…" : "Photo → macros (AI)", systemImage: "camera.fill")
+                    .font(.system(size: 15, weight: .semibold))
+            }.disabled(aiBusy)
+            Button { showScanner = true } label: { Label("Scan barcode", systemImage: "barcode.viewfinder") }
+            if let aiError { Text(aiError).font(.caption).foregroundStyle(Color.calOver) }
+        }
+    }
+
+    @ViewBuilder private var searchSection: some View {
+        Section("Food database") {
+            TextField("Search \(Seed.foods.count)+ foods…", text: $query)
+            ForEach(matches, id: \.id) { fd in
+                Button { fill(fd) } label: {
+                    HStack {
+                        VStack(alignment: .leading) {
+                            Text(fd.n).foregroundStyle(Color.calInk)
+                            Text(servingDesc(fd)).font(.caption).foregroundStyle(Color.calFaint)
+                        }
+                        Spacer(); Image(systemName: "plus.circle.fill").foregroundStyle(Color.calAccent)
+                    }
+                }
+            }
+        }
+        if query.isEmpty && !recents.isEmpty {
+            Section("Recent — tap to log again") { ForEach(recents) { quickRow($0) } }
+        }
+        if query.isEmpty && !frequents.isEmpty {
+            Section("Frequent") { ForEach(frequents) { quickRow($0) } }
         }
     }
 
@@ -118,7 +121,7 @@ struct AddFoodView: View {
         return Engine.frequentFoods(s, limit: 10).filter { !recentNames.contains($0.name.lowercased()) }.prefix(6).map { $0 }
     }
     private func quickRow(_ e: FoodEntry) -> some View {
-        Button { store.quickAdd(e, on: date); dismiss() } label: {
+        Button { store.quickAdd(e, on: date, meal: meal); Haptic.success(); dismiss() } label: {
             HStack {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(e.name).foregroundStyle(Color.calInk).lineLimit(1)
@@ -154,10 +157,14 @@ struct AddFoodView: View {
     }
     private func fmt(_ d: Double) -> String { String(format: "%.1f", d) }
 
-    private func loadEditing() {
-        guard let e = editing else { return }
-        name = e.name; kcal = String(Int(e.kcal)); p = fmt(e.p); c = fmt(e.c); f = fmt(e.f)
-        fiber = fmt(e.micros["fiber"] ?? 0); photoData = e.photoData
+    private func onAppearSetup() {
+        if let e = editing {
+            name = e.name; kcal = String(Int(e.kcal)); p = fmt(e.p); c = fmt(e.c); f = fmt(e.f)
+            fiber = fmt(e.micros["fiber"] ?? 0); photoData = e.photoData
+            meal = Meal.from(e.meal)
+        } else {
+            meal = initialMeal ?? Meal.now()
+        }
     }
 
     private func submit() {
@@ -171,8 +178,9 @@ struct AddFoodView: View {
             name: name.isEmpty ? "Food" : name,
             kcal: Double(kcal) ?? 0, p: Double(p) ?? 0, c: Double(c) ?? 0, f: Double(f) ?? 0,
             micros: micros, qtyLabel: baseVals != nil ? (unit == "ea" ? "\(amount)×" : "\(amount)g") : "",
-            photoData: photoData)
+            photoData: photoData, meal: meal.rawValue)
         if isEdit { store.updateFood(entry, on: date) } else { store.addFood(entry, on: date) }
+        Haptic.success()
         dismiss()
     }
 
@@ -291,6 +299,7 @@ struct RecommendView: View {
         var micros: [String: Double] = [:]; for k in Nutrient.microKeys { micros[k] = (fd.vals[k] ?? 0) * scale }
         store.addFood(FoodEntry(name: fd.n, kcal: ((fd.vals["kcal"] ?? 0) * scale).rounded(),
             p: (fd.vals["p"] ?? 0) * scale, c: (fd.vals["c"] ?? 0) * scale, f: (fd.vals["f"] ?? 0) * scale,
-            micros: micros, qtyLabel: fd.unit == "ea" ? "" : "\(Int(fd.grams))g"), on: date)
+            micros: micros, qtyLabel: fd.unit == "ea" ? "" : "\(Int(fd.grams))g", meal: Meal.now().rawValue), on: date)
+        Haptic.success()
     }
 }

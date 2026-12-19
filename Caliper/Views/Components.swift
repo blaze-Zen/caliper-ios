@@ -1,24 +1,52 @@
 import SwiftUI
 
+// MARK: - Calorie ring (hero)
 struct CalorieRing: View {
     var value: Double, target: Double
     var body: some View {
         let frac = target > 0 ? min(1, value / target) : 0
         let over = value > target
         ZStack {
-            Circle().stroke(Color.calSurface2, lineWidth: 13)
+            Circle().stroke(Color.calSurface2, lineWidth: 14)
             Circle().trim(from: 0, to: frac)
-                .stroke(over ? AnyShapeStyle(Color.calOver)
-                             : AnyShapeStyle(LinearGradient(colors: [.calAccent, .calAccent2], startPoint: .topLeading, endPoint: .bottomTrailing)),
-                        style: StrokeStyle(lineWidth: 13, lineCap: .round))
+                .stroke(over ? AnyShapeStyle(Color.calOver) : AnyShapeStyle(LinearGradient.calFlame),
+                        style: StrokeStyle(lineWidth: 14, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-            VStack(spacing: 2) {
+                .animation(.easeOut(duration: 0.5), value: frac)
+            VStack(spacing: 1) {
                 Text("\(Int(abs((target - value).rounded())))")
-                    .font(.system(size: 29, weight: .heavy, design: .rounded))
-                Text(over ? "OVER" : "LEFT").font(.system(size: 11, weight: .bold)).tracking(1).foregroundStyle(Color.calFaint)
+                    .font(.system(size: 34, weight: .heavy, design: .rounded))
+                    .contentTransition(.numericText())
+                Text(over ? "OVER" : "LEFT").font(.system(size: 11, weight: .bold)).tracking(1.5).foregroundStyle(Color.calFaint)
+                Text("kcal").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.calFaint)
             }
         }
-        .frame(width: 128, height: 128)
+        .frame(width: 150, height: 150)
+    }
+}
+
+// MARK: - Macro ring (small circular progress with label)
+struct MacroRing: View {
+    var name: String, now: Double, target: Double, color: Color
+    var body: some View {
+        let frac = target > 0 ? min(1, now / target) : 0
+        let over = now > target * 1.05
+        VStack(spacing: 6) {
+            ZStack {
+                Circle().stroke(Color.calSurface2, lineWidth: 7)
+                Circle().trim(from: 0, to: frac)
+                    .stroke(over ? Color.calOver : color, style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .animation(.easeOut(duration: 0.5), value: frac)
+                VStack(spacing: 0) {
+                    Text("\(Int(now))").font(.system(size: 15, weight: .heavy, design: .rounded))
+                    Text("/\(Int(target))").font(.system(size: 9, weight: .semibold)).foregroundStyle(Color.calFaint)
+                }
+            }
+            .frame(width: 60, height: 60)
+            Text(name).font(.system(size: 11, weight: .bold)).foregroundStyle(Color.calMuted)
+        }
+        .frame(maxWidth: .infinity)
     }
 }
 
@@ -84,5 +112,45 @@ struct StatTile: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .calCard()
         .onTapGesture { onTap?() }
+    }
+}
+
+// MARK: - Weekly adherence dot strip
+struct WeekStrip: View {
+    let dots: [(key: String, logged: Bool, isToday: Bool)]
+    var body: some View {
+        HStack(spacing: 7) {
+            ForEach(Array(dots.enumerated()), id: \.offset) { _, d in
+                let label = String(Clock.date(d.key).formatted(.dateTime.weekday(.narrow)))
+                VStack(spacing: 4) {
+                    ZStack {
+                        Circle()
+                            .fill(d.logged ? AnyShapeStyle(LinearGradient.calFlame) : AnyShapeStyle(Color.calSurface2))
+                            .frame(width: 26, height: 26)
+                        if d.logged {
+                            Image(systemName: "checkmark").font(.system(size: 11, weight: .black)).foregroundStyle(.black)
+                        }
+                        if d.isToday {
+                            Circle().stroke(Color.calAccent, lineWidth: 2).frame(width: 30, height: 30)
+                        }
+                    }
+                    Text(label).font(.system(size: 10, weight: .bold)).foregroundStyle(Color.calFaint)
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+    }
+}
+
+// MARK: - Compact horizontal progress bar
+struct ThinBar: View {
+    var pct: Double, color: Color
+    var body: some View {
+        GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.calSurface2)
+                Capsule().fill(color).frame(width: g.size.width * min(1, max(0, pct)))
+            }
+        }.frame(height: 6)
     }
 }

@@ -31,6 +31,9 @@ final class Store: ObservableObject {
     // MARK: convenience
     func key(_ d: Date) -> String { Clock.key(d) }
 
+    // No food logged, no workouts, and at most the single seed weigh-in → treat as a brand-new install.
+    var isFreshInstall: Bool { state.log.isEmpty && state.workoutLog.isEmpty && state.weights.count <= 1 }
+
     func addFood(_ e: FoodEntry, on date: Date) {
         state.log[key(date), default: []].append(e); save()
     }
@@ -45,10 +48,11 @@ final class Store: ObservableObject {
         save()
     }
     // Re-log a previously logged food as a fresh entry (drop the old photo blob).
-    func quickAdd(_ template: FoodEntry, on date: Date) {
+    func quickAdd(_ template: FoodEntry, on date: Date, meal: Meal? = nil) {
         var e = template
         e.id = UUID()
         e.photoData = nil
+        e.meal = (meal ?? Meal.now()).rawValue
         addFood(e, on: date)
     }
     // Copy every entry from the most recent logged day into `date`. Returns how many were copied.
@@ -156,4 +160,30 @@ final class Store: ObservableObject {
     }
 
     func resetAll() { state = AppState(); save() }
+
+    // MARK: first-run onboarding
+    // Stores stats + goal and seeds an initial energy/macro target from the formula (MacroFactor-style first estimate).
+    func applyOnboarding(sex: String, age: Int, heightCm: Double, weightKg: Double, bodyFat: Double?,
+                         activity: Double, goalType: String, goalWeightKg: Double, ratePerWeekKg: Double,
+                         protein: Double, carb: Double, fat: Double) {
+        state.profile.sex = sex
+        state.profile.ageManual = age; state.profile.dob = nil
+        state.profile.heightCm = heightCm
+        state.profile.weightKg = weightKg
+        state.profile.bodyFatPct = bodyFat
+        state.profile.activity = activity
+        state.goal.type = goalType
+        state.goal.goalWeightKg = goalWeightKg
+        state.goal.ratePerWeekKg = ratePerWeekKg
+        state.weights = [Weighin(date: Clock.today(), kg: weightKg, bf: bodyFat)]
+        let maint = Engine.formulaMaint(state)
+        let kcal = max(Engine.bmr(state), maint + ratePerWeekKg * Engine.KCAL_PER_KG / 7)
+        state.targets.kcal = kcal.rounded()
+        state.targets.mode = "ratio"
+        state.targets.ratios = ["p": protein, "c": carb, "f": fat]
+        state.targets.source = "formula"
+        state.targets.setAt = Clock.today()
+        state.lastAdaptAt = Clock.today()
+        save()
+    }
 }
