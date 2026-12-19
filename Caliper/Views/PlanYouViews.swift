@@ -324,12 +324,26 @@ struct ProgramView: View {
         }
     }
 
+    // Explicit bindings into the @State array (index-subscripting a projected binding isn't supported).
+    private func nameBinding(_ di: Int) -> Binding<String> {
+        Binding(get: { days[di].name }, set: { days[di].name = $0 })
+    }
+    private func typeBinding(_ di: Int) -> Binding<String> {
+        Binding(get: { days[di].type }, set: { days[di].type = $0 })
+    }
+    private func setsBinding(_ di: Int, _ ei: Int) -> Binding<Int> {
+        Binding(get: { days[di].ex[ei].sets }, set: { days[di].ex[ei].sets = $0 })
+    }
+    private func weightBinding(_ di: Int, _ ei: Int) -> Binding<Double> {
+        Binding(get: { days[di].ex[ei].startLb }, set: { days[di].ex[ei].startLb = $0 })
+    }
+
     @ViewBuilder private func dayEditor(_ di: Int) -> some View {
         let day = days[di]
         Section {
             HStack {
-                TextField("Day name", text: $days[di].name).font(.system(size: 15, weight: .semibold))
-                Picker("", selection: $days[di].type) { Text("Train").tag("train"); Text("Rest").tag("rest") }
+                TextField("Day name", text: nameBinding(di)).font(.system(size: 15, weight: .semibold))
+                Picker("", selection: typeBinding(di)) { Text("Train").tag("train"); Text("Rest").tag("rest") }
                     .pickerStyle(.segmented).frame(width: 150)
             }
             if day.type == "train" {
@@ -347,10 +361,10 @@ struct ProgramView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(Engine.exName(store.state, pe.exId)).font(.system(size: 15, weight: .semibold))
             HStack(spacing: 14) {
-                Stepper("\(pe.sets) sets", value: $days[di].ex[ei].sets, in: 1...6).font(.system(size: 13))
+                Stepper("\(pe.sets) sets", value: setsBinding(di, ei), in: 1...6).font(.system(size: 13))
                 HStack(spacing: 4) {
                     Text("Start").font(.system(size: 13)).foregroundStyle(Color.calFaint)
-                    TextField("0", value: $days[di].ex[ei].startLb, format: .number).keyboardType(.decimalPad)
+                    TextField("0", value: weightBinding(di, ei), format: .number).keyboardType(.decimalPad)
                         .frame(width: 54).multilineTextAlignment(.trailing)
                     Text("lb").font(.system(size: 13)).foregroundStyle(Color.calFaint)
                 }
