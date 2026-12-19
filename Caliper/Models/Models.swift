@@ -62,7 +62,14 @@ struct FoodEntry: Codable, Identifiable, Hashable {
 struct Weighin: Codable, Hashable { var date: String; var kg: Double; var bf: Double? }
 
 struct WorkoutSet: Codable, Hashable { var w: Double; var reps: Int }   // w stored in lb
-struct WorkoutDay: Codable, Hashable { var dayName: String; var entries: [String: [WorkoutSet]] }
+struct WorkoutDay: Codable, Hashable { var dayName: String; var entries: [String: [WorkoutSet]]; var gym: String? = nil }
+
+// A training location with its own program and (via gym-tagged logs) its own weights/progression.
+struct Gym: Identifiable, Codable, Hashable {
+    var id: String
+    var name: String
+    var program: [ProgramDay]
+}
 
 struct Profile: Codable {
     var sex: String = "male"
@@ -111,7 +118,10 @@ struct AppState: Codable {
     var weights: [Weighin] = [Weighin(date: Clock.today(), kg: 162.5 / 2.20462, bf: 13)]
     var workoutLog: [String: WorkoutDay] = [:]
     var settings = Settings()
-    var program: [ProgramDay]? = nil         // nil → use the built-in 5-day split; set once edited
+    var program: [ProgramDay]? = nil         // legacy single program; superseded by gyms when present
+    var gyms: [Gym]? = nil                   // multiple training locations
+    var activeGym: String? = nil             // id of the gym in use
+    var creatineDays: [String]? = nil        // day keys on which creatine was taken
 }
 
 // MARK: - Reference data types

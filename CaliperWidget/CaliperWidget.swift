@@ -37,36 +37,59 @@ struct CaliperWidgetView: View {
         .foregroundStyle(ink)
     }
 
+    private func resting(_ s: WidgetSnapshot?) -> Date? {
+        guard let end = s?.restEndDate, end > Date() else { return nil }
+        return end
+    }
+    private var brand: some View {
+        HStack(spacing: 5) { Circle().stroke(accent, lineWidth: 2).frame(width: 12, height: 12)
+            Text("Caliper").font(.system(size: 12, weight: .heavy)) }
+    }
+
     private func small(_ s: WidgetSnapshot?) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 5) { Circle().stroke(accent, lineWidth: 2).frame(width: 12, height: 12)
-                Text("Caliper").font(.system(size: 12, weight: .heavy)) }
+            brand
             Spacer()
-            Text("\(max(0, (s?.kcalLeft ?? 0)))").font(.system(size: 30, weight: .heavy, design: .rounded)).foregroundStyle(accent)
-            Text("kcal left").font(.system(size: 11, weight: .semibold)).foregroundStyle(muted)
-            Divider().background(Color(hex: 0x2A241F))
-            Text(s?.nextExercise.isEmpty == false ? "Next: \(s!.nextExercise)" : (s?.workoutName ?? "—"))
-                .font(.system(size: 11, weight: .semibold)).lineLimit(2)
+            if let end = resting(s) {
+                Text("REST").font(.system(size: 11, weight: .heavy)).tracking(1).foregroundStyle(muted)
+                Text(timerInterval: Date()...end, countsDown: true)
+                    .font(.system(size: 34, weight: .heavy, design: .rounded)).monospacedDigit().foregroundStyle(accent)
+                Text(s?.nextExercise.isEmpty == false ? s!.nextExercise : "then next set")
+                    .font(.system(size: 11, weight: .semibold)).foregroundStyle(muted).lineLimit(1)
+            } else {
+                Text("\(max(0, (s?.kcalLeft ?? 0)))").font(.system(size: 30, weight: .heavy, design: .rounded)).foregroundStyle(accent)
+                Text("kcal left").font(.system(size: 11, weight: .semibold)).foregroundStyle(muted)
+                Divider().background(Color(hex: 0x2A241F))
+                Text(s?.nextExercise.isEmpty == false ? "Next: \(s!.nextExercise)" : (s?.workoutName ?? "—"))
+                    .font(.system(size: 11, weight: .semibold)).lineLimit(2)
+            }
         }.padding(12)
     }
 
     private func medium(_ s: WidgetSnapshot?) -> some View {
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 5) { Circle().stroke(accent, lineWidth: 2).frame(width: 12, height: 12)
-                    Text("Caliper").font(.system(size: 12, weight: .heavy)) }
+                brand
                 Spacer()
                 Text("\(max(0, (s?.kcalLeft ?? 0)))").font(.system(size: 34, weight: .heavy, design: .rounded)).foregroundStyle(accent)
                 Text("kcal left · \(s?.proteinNow ?? 0)/\(s?.proteinTarget ?? 0)g protein").font(.system(size: 11, weight: .semibold)).foregroundStyle(muted)
             }
             Divider().background(Color(hex: 0x2A241F))
             VStack(alignment: .leading, spacing: 4) {
-                Text(s?.workoutName.uppercased() ?? "REST").font(.system(size: 11, weight: .heavy)).foregroundStyle(accent)
-                if let s, !s.nextExercise.isEmpty {
-                    Text(s.nextExercise).font(.system(size: 14, weight: .bold)).lineLimit(2)
-                    Text(s.nextExerciseMeta).font(.system(size: 11)).foregroundStyle(muted)
+                if let end = resting(s) {
+                    Text("RESTING").font(.system(size: 11, weight: .heavy)).foregroundStyle(accent)
+                    Text(timerInterval: Date()...end, countsDown: true)
+                        .font(.system(size: 30, weight: .heavy, design: .rounded)).monospacedDigit()
+                    Text(s?.nextExercise.isEmpty == false ? "Next: \(s!.nextExercise)" : "Next set up")
+                        .font(.system(size: 11)).foregroundStyle(muted).lineLimit(2)
                 } else {
-                    Text("No training today").font(.system(size: 14, weight: .bold))
+                    Text(s?.workoutName.uppercased() ?? "REST").font(.system(size: 11, weight: .heavy)).foregroundStyle(accent)
+                    if let s, !s.nextExercise.isEmpty {
+                        Text(s.nextExercise).font(.system(size: 14, weight: .bold)).lineLimit(2)
+                        Text(s.nextExerciseMeta).font(.system(size: 11)).foregroundStyle(muted)
+                    } else {
+                        Text("No training today").font(.system(size: 14, weight: .bold))
+                    }
                 }
                 Spacer()
             }.frame(maxWidth: .infinity, alignment: .leading)

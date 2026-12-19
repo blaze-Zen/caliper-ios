@@ -160,6 +160,24 @@ struct TodayView: View {
         .overlay(Divider().background(Color.calLine), alignment: .bottom)
     }
 
+    private var creatineRow: some View {
+        let taken = store.creatineTaken(dayKey)
+        return HStack(spacing: 10) {
+            Image(systemName: "pills.fill").font(.system(size: 13)).foregroundStyle(Color.calAccent)
+            Text("Creatine").font(.system(size: 12.5, weight: .semibold))
+            Spacer()
+            Button { Haptic.tap(); store.toggleCreatine(dayKey) } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: taken ? "checkmark.circle.fill" : "circle")
+                    Text(taken ? "Taken" : "Log").font(.system(size: 13, weight: .bold))
+                }
+                .foregroundStyle(taken ? Color.calGood : Color.calMuted)
+                .padding(.horizontal, 12).padding(.vertical, 7)
+                .background(Color.calSurface2).clipShape(Capsule())
+            }
+        }
+    }
+
     // MARK: micros (collapsible)
     private var microCard: some View {
         let t = Engine.dayTotals(s, dayKey)
@@ -185,6 +203,7 @@ struct TodayView: View {
                     .font(.system(size: 13, weight: .bold)).padding(.horizontal, 12).padding(.vertical, 7)
                     .background(Color.calSurface2).clipShape(Capsule())
             }
+            creatineRow
             if showMicros {
                 LazyVGrid(columns: cols, alignment: .leading, spacing: 11) {
                     ForEach(Nutrient.micros, id: \.k) { m in

@@ -11,6 +11,7 @@ struct WidgetSnapshot: Codable {
     var nextExercise: String       // next unfinished exercise, or ""
     var nextExerciseMeta: String   // e.g. "3 × 6–10 · Chest"
     var updated: Date
+    var restEndDate: Date? = nil   // when set & in the future, a rest timer is running
 
     var kcalLeft: Int { kcalTarget - kcalFood }
 }

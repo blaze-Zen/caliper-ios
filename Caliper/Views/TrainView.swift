@@ -16,6 +16,7 @@ struct TrainView: View {
                 ScrollView {
                     VStack(spacing: 13) {
                         dateBar
+                        if (s.gyms?.count ?? 0) > 1 { gymSwitcher }
                         if let plan = Engine.dayPlan(s, store.viewDate), plan.type == "train" {
                             header(plan)
                             ForEach(plan.ex, id: \.exId) { pe in exerciseCard(pe) }
@@ -34,6 +35,7 @@ struct TrainView: View {
 
                 if rest.active { RestBanner(rest: rest) }
             }
+            .onChange(of: rest.active) { _, active in if !active { store.endRest() } }
         }
         .sheet(isPresented: $showHistory) { HistoryView() }
         .sheet(item: Binding(get: { swapFor.map { IdentifiedString($0) } }, set: { swapFor = $0?.value })) { item in
@@ -57,6 +59,27 @@ struct TrainView: View {
             Button { Haptic.tap(); store.viewDate = Clock.addDays(store.viewDate, 1) } label: { Image(systemName: "chevron.right") }
                 .disabled(Calendar.current.isDateInToday(store.viewDate))
         }.foregroundStyle(Color.calMuted)
+    }
+
+    private var gymSwitcher: some View {
+        let gyms = s.gyms ?? []
+        return Menu {
+            ForEach(gyms) { g in
+                Button { store.setActiveGym(g.id) } label: {
+                    Label(g.name, systemImage: g.id == s.activeGym ? "checkmark" : "building.2")
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "building.2.fill")
+                Text(Engine.activeGym(s)?.name ?? "Gym").font(.system(size: 13, weight: .bold))
+                Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
+            }
+            .foregroundStyle(Color.calAccent)
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .background(Color.calAccent.opacity(0.14)).clipShape(Capsule())
+            .frame(maxWidth: .infinity)
+        }
     }
 
     private func header(_ plan: ProgramDay) -> some View {
@@ -157,7 +180,9 @@ struct TrainView: View {
                        done: logged.indices.contains(i)) { w, reps in
                     store.logSet(exId: pe.exId, index: i, weightLb: Engine.ldToLb(s, w), reps: reps)
                     let kind = Seed.exercise(pe.exId)?.kind ?? "isolation"
-                    rest.start(seconds: kind == "compound" ? s.settings.restCompound : s.settings.restIso, label: Engine.exName(s, pe.exId))
+                    let secs = kind == "compound" ? s.settings.restCompound : s.settings.restIso
+                    rest.start(seconds: secs, label: Engine.exName(s, pe.exId))
+                    store.beginRest(seconds: secs)
                 }
             }
             HStack {

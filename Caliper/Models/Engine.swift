@@ -176,6 +176,7 @@ enum Engine {
     static func repRange(_ exId: String) -> (Int, Int) { Seed.repRange[Seed.exercise(exId)?.kind ?? "isolation"] ?? (10, 15) }
     static func lastSession(_ s: AppState, _ exId: String, before: String? = nil) -> (date: String, sets: [WorkoutSet])? {
         for k in s.workoutLog.keys.filter({ before == nil || $0 < before! }).sorted(by: >) {
+            guard gymMatches(s, s.workoutLog[k]) else { continue }
             if let sets = s.workoutLog[k]?.entries[exId], !sets.isEmpty { return (k, sets) }
         }
         return nil
@@ -191,7 +192,7 @@ enum Engine {
     /// Best estimated 1RM ever recorded for an exercise, in lb.
     static func bestOneRM(_ s: AppState, _ exId: String) -> (lb: Double, date: String)? {
         var best: (Double, String)? = nil
-        for (d, day) in s.workoutLog {
+        for (d, day) in s.workoutLog where gymMatches(s, day) {
             for set in day.entries[exId] ?? [] {
                 let e = oneRM(set)
                 if best == nil || e > best!.0 { best = (e, d) }
@@ -204,7 +205,7 @@ enum Engine {
         let todays = (s.workoutLog[day]?.entries[exId] ?? []).map { oneRM($0) }.max() ?? 0
         guard todays > 0 else { return false }
         var prior = 0.0
-        for (d, w) in s.workoutLog where d < day {
+        for (d, w) in s.workoutLog where d < day && gymMatches(s, w) {
             for set in w.entries[exId] ?? [] { prior = max(prior, oneRM(set)) }
         }
         return todays > prior + 0.01
@@ -214,11 +215,22 @@ enum Engine {
         let sets = w.entries.values.reduce(0) { $0 + $1.count }
         return Int((Double(sets) * 9).rounded())
     }
-    /// The active program — the user's edited one, or the built-in 5-day split.
-    static func program(_ s: AppState) -> [ProgramDay] { s.program ?? Seed.program }
+    /// The gym currently in use, if multi-gym is set up.
+    static func activeGym(_ s: AppState) -> Gym? {
+        guard let gyms = s.gyms, !gyms.isEmpty else { return nil }
+        return gyms.first { $0.id == s.activeGym } ?? gyms.first
+    }
+    /// The active program: the active gym's, else the legacy single program, else the built-in split.
+    static func program(_ s: AppState) -> [ProgramDay] { activeGym(s)?.program ?? s.program ?? Seed.program }
     static func dayPlan(_ s: AppState, _ date: Date) -> ProgramDay? {
         let dow = Calendar.current.component(.weekday, from: date) - 1
         return program(s).first { $0.dow == dow }
+    }
+    /// Whether a logged day counts toward the active gym's history (untagged legacy days count for all).
+    static func gymMatches(_ s: AppState, _ day: WorkoutDay?) -> Bool {
+        guard let active = s.activeGym else { return true }
+        guard let g = day?.gym else { return true }
+        return g == active
     }
     /// Working-set count per muscle group over the last `days` days — training-volume readout.
     static func weeklyVolume(_ s: AppState, days: Int = 7) -> [(muscle: String, sets: Int)] {

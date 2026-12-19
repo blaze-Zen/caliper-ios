@@ -11,16 +11,12 @@ struct PlanView: View {
                 VStack(spacing: 13) {
                     targetsCard
                     goalCard
+                    gymCard
                     VStack(spacing: 0) {
                         Toggle(isOn: Binding(get: { s.autoAdapt }, set: { store.state.autoAdapt = $0; store.save() })) {
                             VStack(alignment: .leading) { Text("Auto-adapt targets").font(.system(size: 15, weight: .semibold))
                                 Text("Recalculate from your trend weekly").font(.caption).foregroundStyle(Color.calFaint) }
                         }.tint(.calAccent)
-                        Divider().background(Color.calLine).padding(.vertical, 8)
-                        Button { showProgram = true } label: {
-                            HStack { Text("Training program").font(.system(size: 15, weight: .semibold)); Spacer()
-                                Text(programLabel).foregroundStyle(Color.calMuted); Image(systemName: "chevron.right").foregroundStyle(Color.calFaint) }
-                        }.foregroundStyle(Color.calInk)
                     }.calCard()
                     Text("Caliper reads your true maintenance from how your weight trend moves against what you eat, then targets a surplus or deficit for your goal rate.")
                         .font(.footnote).foregroundStyle(Color.calMuted)
@@ -28,7 +24,40 @@ struct PlanView: View {
             }
             .background(Color.calBG).navigationTitle("Plan").navigationBarTitleDisplayMode(.inline)
         }
-        .sheet(isPresented: $showProgram) { ProgramView() }
+        .sheet(isPresented: $showProgram) { ProgramView(gymId: s.activeGym) }
+    }
+
+    private var gyms: [Gym] { s.gyms ?? [] }
+    private var activeGymName: String { Engine.activeGym(s)?.name ?? "Default" }
+    private var gymCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(title: "Gym")
+            Menu {
+                ForEach(gyms) { g in
+                    Button { store.setActiveGym(g.id) } label: {
+                        Label(g.name, systemImage: g.id == s.activeGym ? "checkmark" : "building.2")
+                    }
+                }
+            } label: {
+                HStack {
+                    Image(systemName: "building.2.fill").foregroundStyle(Color.calAccent)
+                    Text(activeGymName).font(.system(size: 15, weight: .bold)).foregroundStyle(Color.calInk)
+                    Spacer()
+                    Text("switch").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.calAccent)
+                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 12)).foregroundStyle(Color.calFaint)
+                }
+            }
+            Divider().background(Color.calLine)
+            Button { showProgram = true } label: {
+                HStack { Text("Edit \(activeGymName) workout").font(.system(size: 15, weight: .semibold)); Spacer()
+                    Text(programLabel).foregroundStyle(Color.calMuted); Image(systemName: "chevron.right").foregroundStyle(Color.calFaint) }
+            }.foregroundStyle(Color.calInk)
+            Divider().background(Color.calLine)
+            NavigationLink { GymsView() } label: {
+                HStack { Text("Manage gyms").font(.system(size: 15, weight: .semibold)); Spacer()
+                    Text("\(gyms.count)").foregroundStyle(Color.calMuted); Image(systemName: "chevron.right").foregroundStyle(Color.calFaint) }
+            }.foregroundStyle(Color.calInk)
+        }.calCard()
     }
 
     private var programLabel: String {
@@ -290,10 +319,27 @@ struct WeightImportView: View {
 struct ProgramView: View {
     @Environment(\.dismiss) var dismiss
     @EnvironmentObject var store: Store
+    var gymId: String? = nil
     @State private var days: [ProgramDay] = []
     @State private var addingTo: IntId? = nil
     @State private var confirmReset = false
     private let dows = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+
+    private var gymName: String? { (store.state.gyms ?? []).first { $0.id == gymId }?.name }
+    private func loadDays() -> [ProgramDay] {
+        if let gymId, let g = (store.state.gyms ?? []).first(where: { $0.id == gymId }) {
+            return g.program.sorted { $0.dow < $1.dow }
+        }
+        return Engine.program(store.state).sorted { $0.dow < $1.dow }
+    }
+    private func commit() {
+        if let gymId { store.saveGymProgram(gymId, days) } else { store.saveProgram(days) }
+        Haptic.success(); dismiss()
+    }
+    private func doReset() {
+        if let gymId { store.saveGymProgram(gymId, Seed.program) } else { store.resetProgram() }
+        dismiss()
+    }
 
     var body: some View {
         NavigationStack {
@@ -306,12 +352,12 @@ struct ProgramView: View {
                 }
             }
             .scrollContentBackground(.hidden).background(Color.calBG)
-            .navigationTitle("Training program").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(gymName ?? "Training program").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save") { store.saveProgram(days); Haptic.success(); dismiss() }.bold() }
+                ToolbarItem(placement: .confirmationAction) { Button("Save") { commit() }.bold() }
             }
-            .onAppear { if days.isEmpty { days = Engine.program(store.state).sorted { $0.dow < $1.dow } } }
+            .onAppear { if days.isEmpty { days = loadDays() } }
             .sheet(item: $addingTo) { item in
                 ExercisePickerView { exId in
                     days[item.value].ex.append(ProgramExercise(exId: exId, sets: 2, startLb: 100))
@@ -319,7 +365,7 @@ struct ProgramView: View {
             }
             .alert("Reset program?", isPresented: $confirmReset) {
                 Button("Cancel", role: .cancel) {}
-                Button("Reset", role: .destructive) { store.resetProgram(); dismiss() }
+                Button("Reset", role: .destructive) { doReset() }
             } message: { Text("This restores the built-in 5-day split. Your logged workouts are not affected.") }
         }
     }
@@ -407,6 +453,53 @@ struct ExercisePickerView: View {
             .navigationTitle("Add exercise").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
         }
+    }
+}
+
+struct GymsView: View {
+    @EnvironmentObject var store: Store
+    @State private var newName = ""
+    @State private var editingGym: IdentifiedString? = nil
+
+    private var gyms: [Gym] { store.state.gyms ?? [] }
+    private func trainDays(_ g: Gym) -> Int { g.program.filter { $0.type == "train" }.count }
+    private func nameBinding(_ id: String) -> Binding<String> {
+        Binding(get: { (store.state.gyms ?? []).first { $0.id == id }?.name ?? "" },
+                set: { store.renameGym(id, $0) })
+    }
+
+    var body: some View {
+        List {
+            Section("Your gyms") {
+                ForEach(gyms) { g in
+                    HStack(spacing: 12) {
+                        Button { store.setActiveGym(g.id) } label: {
+                            Image(systemName: g.id == store.state.activeGym ? "largecircle.fill.circle" : "circle")
+                                .foregroundStyle(Color.calAccent)
+                        }.buttonStyle(.plain)
+                        VStack(alignment: .leading, spacing: 2) {
+                            TextField("Gym name", text: nameBinding(g.id)).font(.system(size: 15, weight: .semibold))
+                            Text("\(trainDays(g))-day split").font(.caption).foregroundStyle(Color.calFaint)
+                        }
+                        Spacer()
+                        Button("Plan →") { editingGym = IdentifiedString(g.id) }
+                            .font(.system(size: 13, weight: .bold)).foregroundStyle(Color.calAccent)
+                    }
+                }
+                .onDelete { idx in idx.map { gyms[$0].id }.forEach { store.deleteGym($0) } }
+            }
+            Section("Add a gym") {
+                HStack {
+                    TextField("e.g. Crunch, Home, Hotel", text: $newName)
+                    Button("Add") { store.addGym(name: newName); newName = "" }
+                        .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+            Section { Text("Switching gyms changes your active workout and keeps weights/progression separate per gym — so a machine that loads differently at each place tracks on its own. A new gym starts from your current plan; edit its exercises to match the equipment.").font(.caption).foregroundStyle(Color.calMuted) }
+        }
+        .scrollContentBackground(.hidden).background(Color.calBG)
+        .navigationTitle("Gyms").navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $editingGym) { item in ProgramView(gymId: item.value) }
     }
 }
 

@@ -6,6 +6,7 @@ import WidgetKit
 final class Store: ObservableObject {
     @Published var state: AppState
     @Published var viewDate = Date()
+    @Published var restEndsAt: Date? = nil      // drives the widget's live rest countdown
 
     private let fileURL: URL = {
         let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -20,6 +21,7 @@ final class Store: ObservableObject {
             state = AppState()          // seeded with the user's defaults
         }
         maybeAutoAdapt()
+        ensureGyms()
         publishWidget()
     }
 
@@ -111,12 +113,57 @@ final class Store: ObservableObject {
     func logSet(exId: String, index: Int, weightLb: Double, reps: Int) {
         let k = key(viewDate)
         var day = state.workoutLog[k] ?? WorkoutDay(dayName: Engine.dayPlan(state, viewDate)?.name ?? "", entries: [:])
+        day.gym = state.activeGym            // tag the session with the gym in use
         var sets = day.entries[exId] ?? []
         while sets.count <= index { sets.append(WorkoutSet(w: weightLb, reps: reps)) }
         sets[index] = WorkoutSet(w: weightLb, reps: reps)
         day.entries[exId] = sets
         state.workoutLog[k] = day
         save()
+    }
+
+    // MARK: creatine / supplements
+    func creatineTaken(_ dayKey: String) -> Bool { (state.creatineDays ?? []).contains(dayKey) }
+    func toggleCreatine(_ dayKey: String) {
+        var days = state.creatineDays ?? []
+        if let i = days.firstIndex(of: dayKey) { days.remove(at: i) } else { days.append(dayKey) }
+        state.creatineDays = days
+        save()
+    }
+
+    // MARK: rest-timer widget bridge
+    func beginRest(seconds: Int) { restEndsAt = Date().addingTimeInterval(TimeInterval(max(0, seconds))); publishWidget() }
+    func endRest() { if restEndsAt != nil { restEndsAt = nil; publishWidget() } }
+
+    // MARK: gyms
+    func ensureGyms() {
+        guard state.gyms == nil else { return }
+        let base = state.program ?? Seed.program
+        let pf = Gym(id: UUID().uuidString, name: "Planet Fitness", program: base)
+        let crunch = Gym(id: UUID().uuidString, name: "Crunch", program: base)
+        state.gyms = [pf, crunch]
+        state.activeGym = pf.id
+        save()
+    }
+    func setActiveGym(_ id: String) { state.activeGym = id; save() }
+    func addGym(name: String) {
+        var gyms = state.gyms ?? []
+        let g = Gym(id: UUID().uuidString, name: name.isEmpty ? "New gym" : name, program: Engine.program(state))
+        gyms.append(g); state.gyms = gyms; state.activeGym = g.id; save()
+    }
+    func renameGym(_ id: String, _ name: String) {
+        guard var gyms = state.gyms, let i = gyms.firstIndex(where: { $0.id == id }) else { return }
+        gyms[i].name = name.isEmpty ? gyms[i].name : name; state.gyms = gyms; save()
+    }
+    func deleteGym(_ id: String) {
+        guard var gyms = state.gyms, gyms.count > 1 else { return }   // keep at least one
+        gyms.removeAll { $0.id == id }; state.gyms = gyms
+        if state.activeGym == id { state.activeGym = gyms.first?.id }
+        save()
+    }
+    func saveGymProgram(_ id: String, _ program: [ProgramDay]) {
+        guard var gyms = state.gyms, let i = gyms.firstIndex(where: { $0.id == id }) else { return }
+        gyms[i].program = program.sorted { $0.dow < $1.dow }; state.gyms = gyms; save()
     }
 
     // MARK: weekly auto-adapt (same rule as web)
@@ -150,11 +197,12 @@ final class Store: ObservableObject {
                 nextMeta = "\(nextEx.sets) × \(rr.0)–\(rr.1) · \(Seed.exercise(nextEx.exId)?.muscle ?? "")"
             } else { nextName = "All done ✓" }
         }
+        let restDate: Date? = (restEndsAt != nil && restEndsAt! > Date()) ? restEndsAt : nil
         let snap = WidgetSnapshot(
             date: today, kcalTarget: Int(mt.kcal), kcalFood: Int(t.kcal.rounded()),
             proteinNow: Int(t.p.rounded()), proteinTarget: Int(mt.protein),
             workoutName: plan?.name ?? "Rest day", nextExercise: nextName, nextExerciseMeta: nextMeta,
-            updated: Date())
+            updated: Date(), restEndDate: restDate)
         SharedStore.write(snap)
         WidgetCenter.shared.reloadAllTimelines()
     }
