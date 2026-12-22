@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>com.apple.security.application-groups</key>
-  <array><string>group.com.caliper.shared</string></array>
+  <!-- App Groups omitted for free-tier signing. On a paid account, re-add:
+       com.apple.security.application-groups -> group.com.caliper.shared -->
 </dict>
 </plist>

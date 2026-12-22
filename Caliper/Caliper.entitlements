@@ -2,9 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>com.apple.security.application-groups</key>
-  <array><string>group.com.caliper.shared</string></array>
-  <key>com.apple.developer.healthkit</key><true/>
-  <key>com.apple.developer.healthkit.access</key><array/>
+  <!-- Free personal signing team: App Groups and HealthKit aren't available, so they're
+       left out here. The app degrades gracefully (no widget data, Apple Health does nothing).
+       On a paid Apple Developer account, re-add:
+         com.apple.security.application-groups -> group.com.caliper.shared
+         com.apple.developer.healthkit -> true  (and healthkit.access -> empty array) -->
 </dict>
 </plist>
