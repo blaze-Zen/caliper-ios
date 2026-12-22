@@ -1,25 +1,15 @@
 import Foundation
 import UIKit
 
-// MARK: - Open Food Facts barcode lookup (no key required)
+// MARK: - Open Food Facts (no key required) — barcode lookup + branded-food text search
 enum OpenFoodFacts {
-    static func lookup(_ barcode: String) async -> FoodDef? {
-        guard let url = URL(string: "https://world.openfoodfacts.org/api/v2/product/\(barcode).json?fields=product_name,nutriments") else { return nil }
-        var req = URLRequest(url: url)
-        req.setValue("Caliper/1.0 (personal nutrition tracker)", forHTTPHeaderField: "User-Agent")
-        guard let (data, _) = try? await URLSession.shared.data(for: req),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let status = json["status"] as? Int, status == 1,
-              let product = json["product"] as? [String: Any],
-              let n = product["nutriments"] as? [String: Any] else { return nil }
-
+    // Map one product's per-100g nutriments to the app's internal keys.
+    private static func parseNutriments(_ n: [String: Any]) -> [String: Double] {
         func v(_ keys: [String]) -> Double {
             for k in keys { if let d = (n[k] as? Double) ?? Double("\(n[k] ?? "")") { return d } }
             return 0
         }
-        let name = (product["product_name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "Item \(barcode.suffix(4))"
-        // Open Food Facts nutriments are per 100 g by default.
-        let vals: [String: Double] = [
+        return [
             "kcal": v(["energy-kcal_100g"]),
             "p": v(["proteins_100g"]), "c": v(["carbohydrates_100g"]), "f": v(["fat_100g"]),
             "fiber": v(["fiber_100g"]), "sugar": v(["sugars_100g"]), "satfat": v(["saturated-fat_100g"]),
@@ -29,7 +19,45 @@ enum OpenFoodFacts {
             "vitd": v(["vitamin-d_100g"]) * 1_000_000, "vita": v(["vitamin-a_100g"]) * 1_000_000,
             "b12": v(["vitamin-b12_100g"]) * 1_000_000
         ]
-        return FoodDef(id: "off_\(barcode)", n: name, cat: "Scanned", unit: "g", grams: 100, vals: vals)
+    }
+
+    static func lookup(_ barcode: String) async -> FoodDef? {
+        guard let url = URL(string: "https://world.openfoodfacts.org/api/v2/product/\(barcode).json?fields=product_name,nutriments") else { return nil }
+        var req = URLRequest(url: url)
+        req.setValue("Caliper/1.0 (personal nutrition tracker)", forHTTPHeaderField: "User-Agent")
+        guard let (data, _) = try? await URLSession.shared.data(for: req),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let status = json["status"] as? Int, status == 1,
+              let product = json["product"] as? [String: Any],
+              let n = product["nutriments"] as? [String: Any] else { return nil }
+        let name = (product["product_name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "Item \(barcode.suffix(4))"
+        return FoodDef(id: "off_\(barcode)", n: name, cat: "Scanned", unit: "g", grams: 100, vals: parseNutriments(n))
+    }
+
+    /// Text search of branded/packaged products (per-100g). No key required.
+    static func search(_ query: String) async -> [FoodDef] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard q.count >= 2, let enc = q.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+              let url = URL(string: "https://world.openfoodfacts.org/cgi/search.pl?search_terms=\(enc)&search_simple=1&action=process&json=1&page_size=20&fields=code,product_name,brands,nutriments") else { return [] }
+        var req = URLRequest(url: url); req.timeoutInterval = 9
+        req.setValue("Caliper/1.0 (personal nutrition tracker)", forHTTPHeaderField: "User-Agent")
+        guard let (data, resp) = try? await URLSession.shared.data(for: req),
+              (resp as? HTTPURLResponse)?.statusCode == 200,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let products = json["products"] as? [[String: Any]] else { return [] }
+        var out: [FoodDef] = []
+        for p in products {
+            guard let n = p["nutriments"] as? [String: Any] else { continue }
+            let vals = parseNutriments(n)
+            guard (vals["kcal"] ?? 0) > 0 else { continue }
+            let pname = (p["product_name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? ""
+            guard !pname.isEmpty else { continue }
+            let brand = (p["brands"] as? String)?.split(separator: ",").first.map(String.init) ?? ""
+            let code = (p["code"] as? String) ?? UUID().uuidString
+            let name = brand.isEmpty ? pname : "\(pname) · \(brand)"
+            out.append(FoodDef(id: "off_\(code)", n: name, cat: "Branded", unit: "g", grams: 100, vals: vals))
+        }
+        return out
     }
 }
 
@@ -70,6 +98,39 @@ enum FDC {
             out[key] = (n["value"] as? Double) ?? Double("\(n["value"] ?? "")") ?? 0
         }
         return out["kcal"] == nil && out["p"] == nil ? nil : out
+    }
+
+    /// Text search of USDA's generic/whole foods (per-100g). Needs a key (DEMO_KEY is heavily rate-limited).
+    static func search(_ query: String) async -> [FoodDef] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard q.count >= 2, var comp = URLComponents(string: "https://api.nal.usda.gov/fdc/v1/foods/search") else { return [] }
+        comp.queryItems = [
+            .init(name: "query", value: q),
+            .init(name: "pageSize", value: "25"),
+            .init(name: "dataType", value: "Foundation,SR Legacy,Survey (FNDDS)"),
+            .init(name: "api_key", value: apiKey)
+        ]
+        guard let url = comp.url,
+              let (data, resp) = try? await URLSession.shared.data(from: url),
+              (resp as? HTTPURLResponse)?.statusCode == 200,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let foods = json["foods"] as? [[String: Any]] else { return [] }
+        var out: [FoodDef] = []
+        for food in foods {
+            guard let nutr = food["foodNutrients"] as? [[String: Any]] else { continue }
+            var vals: [String: Double] = [:]
+            for n in nutr {
+                let num = (n["nutrientNumber"] as? String) ?? "\(n["nutrientNumber"] ?? "")"
+                guard let key = map[num] else { continue }
+                vals[key] = (n["value"] as? Double) ?? Double("\(n["value"] ?? "")") ?? 0
+            }
+            guard (vals["kcal"] ?? 0) > 0 || (vals["p"] ?? 0) > 0 else { continue }
+            let desc = ((food["description"] as? String) ?? "").capitalized
+            guard !desc.isEmpty else { continue }
+            let fid = "fdc_\(food["fdcId"].map { "\($0)" } ?? UUID().uuidString)"
+            out.append(FoodDef(id: fid, n: desc, cat: "USDA", unit: "g", grams: 100, vals: vals))
+        }
+        return out
     }
 }
 

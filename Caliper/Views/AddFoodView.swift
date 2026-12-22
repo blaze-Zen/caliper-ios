@@ -28,6 +28,8 @@ struct AddFoodView: View {
     @State private var aiNote: String? = nil
     @State private var aiItems: [ResolvedItem] = []   // photo items, editable by weight
     @State private var aiHidden: [String] = []
+    @State private var liveResults: [FoodDef] = []    // USDA + Open Food Facts text search
+    @State private var liveSearching = false
 
     private var s: AppState { store.state }
     private var isEdit: Bool { editing != nil }
@@ -95,17 +97,22 @@ struct AddFoodView: View {
 
     @ViewBuilder private var searchSection: some View {
         Section("Food database") {
-            TextField("Search \(Seed.foods.count)+ foods…", text: $query)
+            TextField("Search any food…", text: $query)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                .task(id: query) { await runLiveSearch() }
             ForEach(matches, id: \.id) { fd in
-                Button { fill(fd) } label: {
-                    HStack {
-                        VStack(alignment: .leading) {
-                            Text(fd.n).foregroundStyle(Color.calInk)
-                            Text(servingDesc(fd)).font(.caption).foregroundStyle(Color.calFaint)
-                        }
-                        Spacer(); Image(systemName: "plus.circle.fill").foregroundStyle(Color.calAccent)
-                    }
-                }
+                Button { fill(fd) } label: { foodResultRow(fd, badge: nil) }
+            }
+            if liveSearching {
+                HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Searching databases…").font(.caption).foregroundStyle(Color.calFaint) }
+            }
+            ForEach(liveResults, id: \.id) { fd in
+                Button { pickLive(fd) } label: { foodResultRow(fd, badge: fd.cat == "USDA" ? "USDA" : "Branded") }
+            }
+            if !query.isEmpty && !liveSearching && matches.isEmpty && liveResults.isEmpty {
+                Text(FDC.hasKey ? "No matches. Try a simpler term, or scan the barcode."
+                                : "Add a free USDA key in You → Nutrition database to search millions more foods by name.")
+                    .font(.caption).foregroundStyle(Color.calFaint)
             }
         }
         if query.isEmpty && !recents.isEmpty {
@@ -118,6 +125,51 @@ struct AddFoodView: View {
 
     private func num(_ b: Binding<String>) -> some View {
         TextField("0", text: b).keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(width: 90)
+    }
+
+    private func foodResultRow(_ fd: FoodDef, badge: String?) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(fd.n).foregroundStyle(Color.calInk).lineLimit(1)
+                Text(servingDesc(fd)).font(.caption).foregroundStyle(Color.calFaint)
+            }
+            Spacer()
+            if let badge {
+                Text(badge).font(.system(size: 9, weight: .heavy)).foregroundStyle(Color.calAccent)
+                    .padding(.horizontal, 5).padding(.vertical, 1.5)
+                    .background(Color.calAccent.opacity(0.16)).clipShape(Capsule())
+            }
+            Image(systemName: "plus.circle.fill").foregroundStyle(Color.calAccent)
+        }
+    }
+
+    // Debounced live search across USDA (generic) + Open Food Facts (branded). Cancels on new keystroke via .task(id:).
+    private func runLiveSearch() async {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard q.count >= 2 else { liveResults = []; liveSearching = false; return }
+        try? await Task.sleep(nanoseconds: 350_000_000)
+        if Task.isCancelled { return }
+        liveSearching = true; defer { liveSearching = false }
+        var out: [FoodDef] = FDC.hasKey ? await FDC.search(q) : []
+        if Task.isCancelled { return }
+        if out.count < 10 {
+            let off = await OpenFoodFacts.search(q)
+            if Task.isCancelled { return }
+            var seen = Set(out.map { $0.n.lowercased() })
+            for fd in off where !seen.contains(fd.n.lowercased()) { out.append(fd); seen.insert(fd.n.lowercased()) }
+        }
+        if Task.isCancelled { return }
+        let localIds = Set((s.customFoods + Seed.foods).map { $0.id })   // don't duplicate local matches
+        out.removeAll { localIds.contains($0.id) }
+        liveResults = Array(out.prefix(30))
+    }
+
+    // Pick a live result: cache it for offline reuse/recents, then fill the form.
+    private func pickLive(_ fd: FoodDef) {
+        if !s.customFoods.contains(where: { $0.id == fd.id }) {
+            store.state.customFoods.insert(fd, at: 0); store.save()
+        }
+        fill(fd)
     }
 
     // MARK: detected items (editable weights → macros recompute from USDA / AI basis)
