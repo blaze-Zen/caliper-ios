@@ -194,7 +194,7 @@ enum FoodPhotoAI {
     static var openRouterKey: String { UserDefaults.standard.string(forKey: "AIVisionOpenRouterKey") ?? "" }
     static var openRouterModel: String {
         let m = UserDefaults.standard.string(forKey: "AIVisionOpenRouterModel") ?? ""
-        return m.isEmpty ? "google/gemini-2.0-flash-exp:free" : m
+        return m.isEmpty ? "google/gemma-4-31b-it:free" : m
     }
 
     private static let systemPrompt = """

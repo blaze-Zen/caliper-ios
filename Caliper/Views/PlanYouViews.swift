@@ -202,8 +202,8 @@ struct YouView: View {
         }
         if aiProvider == "openrouter" {
             return aiORKey.isEmpty
-                ? "Get a free key at openrouter.ai → Keys, then use a vision model whose name ends in :free (e.g. google/gemini-2.0-flash-exp:free). Free models are rate-limited and vary. Only the photo you pick is sent."
-                : "Photo → calories, macros & micronutrients is on (OpenRouter). Leave the model blank for a free Gemini vision model; pick a paid model for more accuracy."
+                ? "Get a free key at openrouter.ai → Keys, then use a vision model whose name ends in :free (e.g. google/gemma-4-31b-it:free). Free models are rate-limited and change often — check openrouter.ai/models if one stops working. Only the photo you pick is sent."
+                : "Photo → calories, macros & micronutrients is on (OpenRouter). Leave the model blank for a free Gemma vision model; pick a paid model for more accuracy."
         }
         return aiKey.isEmpty
             ? "Paste your own Anthropic API key to turn on Photo → calories, macros & micros. Most accurate; costs a fraction of a cent per photo. Only the photo you pick is sent."
