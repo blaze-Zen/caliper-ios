@@ -152,12 +152,13 @@ struct ResolvedItem: Identifiable, Hashable {
 // server instead of embedding a key, so the key never lives on-device.
 enum FoodPhotoAI {
     enum AIError: LocalizedError {
-        case noKey, badResponse, api(String)
+        case noKey, badResponse, api(String), retryable(String)
         var errorDescription: String? {
             switch self {
             case .noKey: return "No API key set. Add one in You → Food photo AI."
             case .badResponse: return "The model's reply couldn't be read."
             case .api(let m): return m
+            case .retryable(let m): return "The model is busy right now — tried a few times. Tap to retry, or switch providers. (\(m))"
             }
         }
     }
@@ -223,13 +224,28 @@ enum FoodPhotoAI {
         let prepped = downscale(image, maxDim: 1024)
         guard let jpeg = prepped.jpegData(compressionQuality: 0.75) else { throw AIError.badResponse }
         let b64 = jpeg.base64EncodedString()
-        let text: String
-        switch provider {
-        case "google":     text = try await callGoogle(b64: b64)
-        case "openrouter": text = try await callOpenRouter(b64: b64)
-        default:           text = try await callAnthropic(b64: b64)
+        // Auto-retry transient provider errors (429 rate-limit, 503 overload, etc.) with backoff.
+        var lastError: Error = AIError.badResponse
+        for attempt in 0..<3 {
+            do { return try parse(try await rawCall(b64: b64)) }
+            catch let e as AIError {
+                if case .retryable = e, attempt < 2 {
+                    lastError = e
+                    try? await Task.sleep(nanoseconds: UInt64(attempt + 1) * 1_500_000_000)
+                    continue
+                }
+                throw e
+            }
         }
-        return try parse(text)
+        throw lastError
+    }
+
+    private static func rawCall(b64: String) async throws -> String {
+        switch provider {
+        case "google":     return try await callGoogle(b64: b64)
+        case "openrouter": return try await callOpenRouter(b64: b64)
+        default:           return try await callAnthropic(b64: b64)
+        }
     }
 
     // MARK: Anthropic
@@ -332,11 +348,14 @@ enum FoodPhotoAI {
     }
 
     private static func apiError(_ data: Data, _ status: Int) -> AIError {
+        let msg: String
         if let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
            let e = j["error"] as? [String: Any], let m = e["message"] as? String {
-            return .api("API \(status): \(m)")
-        }
-        return .api("API returned status \(status).")
+            msg = "API \(status): \(m)"
+        } else { msg = "API returned status \(status)." }
+        // Transient: rate limit / overload / gateway — worth an automatic retry.
+        let transient: Set<Int> = [408, 409, 425, 429, 500, 502, 503, 504, 529]
+        return transient.contains(status) ? .retryable(msg) : .api(msg)
     }
 
     // MARK: parse (shared by both providers)
