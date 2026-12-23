@@ -158,7 +158,7 @@ struct YouView: View {
                     } else if aiProvider == "google" {
                         SecureField("Google AI Studio API key", text: $aiGoogleKey)
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        TextField("Model (optional, e.g. gemini-2.0-flash)", text: $aiGoogleModel)
+                        TextField("Model (optional, e.g. gemini-3.8-flash)", text: $aiGoogleModel)
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
                     } else {
                         SecureField("sk-or-… OpenRouter API key", text: $aiORKey)
@@ -198,7 +198,7 @@ struct YouView: View {
         if aiProvider == "google" {
             return aiGoogleKey.isEmpty
                 ? "Get a free API key at aistudio.google.com (free tier, rate-limited). Photo → calories, macros & micros. Only the photo you pick is sent."
-                : "Photo → calories, macros & micronutrients is on (Google, free tier). Leave the model blank for gemini-2.0-flash."
+                : "Photo → calories, macros & micronutrients is on (Google, free tier). Leave the model blank for gemini-3.8-flash."
         }
         if aiProvider == "openrouter" {
             return aiORKey.isEmpty

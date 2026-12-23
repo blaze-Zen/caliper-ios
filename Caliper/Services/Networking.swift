@@ -189,7 +189,7 @@ enum FoodPhotoAI {
     }
     static var googleModel: String {
         let m = UserDefaults.standard.string(forKey: "AIVisionGoogleModel") ?? ""
-        return m.isEmpty ? "gemini-2.0-flash" : m
+        return m.isEmpty ? "gemini-3.8-flash" : m
     }
     static var openRouterKey: String { UserDefaults.standard.string(forKey: "AIVisionOpenRouterKey") ?? "" }
     static var openRouterModel: String {
